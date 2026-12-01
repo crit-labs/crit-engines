@@ -1,0 +1,81 @@
+{
+  "schema": "crit-model-technique-v1",
+  "id": "nemotron-h",
+  "category": "mixers",
+  "summary": "Nemotron-H's own pieces: one block a layer behind one norm (residual nemotron-h), Mamba-2 mixers over the recurrence slot's linear rule, attention without rotary positions, latent relu^2 experts with a shared relu^2 MLP",
+  "provides": {
+    "blocks": [
+      "mamba2",
+      "nope-attention",
+      "latent-moe",
+      "none"
+    ],
+    "residuals": [
+      "nemotron-h"
+    ]
+  },
+  "source": "nemotron_h",
+  "needs_sources": [
+    "template",
+    "attention",
+    "moe",
+    "pre_norm"
+  ],
+  "path": "models/cache/nemotron-h-model/techniques/nemotron-h/README.md",
+  "code_path": "models/cache/nemotron-h-model/techniques/nemotron-h/code",
+  "code_files": [
+    {
+      "path": "models/cache/nemotron-h-model/techniques/nemotron-h/code/nemotron_h.py",
+      "purpose": "The blocks and the residual (BLOCKS, RESIDUALS)"
+    }
+  ],
+  "reads": {
+    "tensors": [
+      "layers.N.norm.weight",
+      "norm_f.weight",
+      "mixer.in_proj",
+      "mixer.out_proj",
+      "mixer.conv1d.weight",
+      "mixer.conv1d.bias",
+      "mixer.A_log",
+      "mixer.dt_bias",
+      "mixer.D",
+      "mixer.norm.weight",
+      "mixer.q_proj",
+      "mixer.k_proj",
+      "mixer.v_proj",
+      "mixer.o_proj",
+      "mixer.gate",
+      "mixer.gate.e_score_correction_bias",
+      "mixer.fc1_latent_proj",
+      "mixer.fc2_latent_proj",
+      "mixer.experts.N.up_proj",
+      "mixer.experts.N.down_proj",
+      "mixer.shared_experts.up_proj",
+      "mixer.shared_experts.down_proj",
+      "mtp.layers.0.eh_proj",
+      "mtp.layers.0.enorm.weight",
+      "mtp.layers.0.hnorm.weight",
+      "mtp.layers.1.final_layernorm.weight"
+    ],
+    "config": [
+      "mamba_num_heads",
+      "mamba_head_dim",
+      "ssm_state_size",
+      "n_groups",
+      "conv_kernel",
+      "time_step_limit",
+      "layer_norm_epsilon",
+      "moe_latent_size",
+      "mlp_hidden_act",
+      "layers_block_type"
+    ],
+    "layout": [
+      "residual",
+      "mixers",
+      "ffn",
+      "expert_hidden",
+      "draft.ffn_at"
+    ]
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "exactness": {
+    "decode": "row-exact",
+    "prompt": "row-exact"
+  },
+  "plugins": {
+    "options": {
+      "attention-state": {
+        "elastic": true
+      },
+      "device-placement": {
+        "off_device": "tables."
+      },
+      "expert-offload": {
+        "keep_routes": 12,
+        "misses": "cpu"
+      },
+      "nemotron-h-model": {
+        "activations_mib": 512,
+        "context": 200000,
+        "mtp": false,
+        "prefill_chunk": 1024
+      },
+      "sequential-recurrence": {
+        "elastic": true
+      },
+      "topk-router": {
+        "renormalize": true,
+        "scaling": 5.0,
+        "score_before_selection": true,
+        "scoring": "sigmoid"
+      }
+    },
+    "use": {
+      "attention": "partitioned-attention",
+      "embeddings": "memory-table-rows",
+      "expert_source": "expert-tensors",
+      "experts": "expert-offload",
+      "kv_cache": "attention-state",
+      "model": "nemotron-h-model",
+      "norms": "fused-norms",
+      "placement": "device-placement",
+      "projections": "quantized-projections",
+      "recurrence": "sequential-recurrence",
+      "router": "topk-router",
+      "sampler": "token-constraints"
+    }
+  },
+  "prompt_activations": "stored",
+  "provenance": {
+    "vram_headroom_bytes": "user"
+  },
+  "quality_mode": "speed",
+  "re_encoding": {
+    "draft": "the MTP layer's matrices re-encoded for drafting only (model-template mtp_encode auto: NVFP4 in speed)",
+    "trunk": "the 16-bit target matrices (fc1/fc2 latent projections, the routers' gates) held in FP8 per channel by quantized-projections (its trunk option on auto in speed); the stored FP8 and NVFP4 matrices as stored"
+  },
+  "recon": {
+    "chat_template": {
+      "name": "default",
+      "sha256": "1369e90b19976f99ce2070eb21ade8fcb4af640f008e14e82af5c5e89a9cc816"
+    },
+    "sampling": {
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_p": 0.95
+    },
+    "stop_strings": [],
+    "stop_token_ids": [
+      2,
+      11
+    ],
+    "template_variables": {
+      "enable_thinking": false
+    }
+  },
+  "vram_headroom_bytes": 268435456
+}
