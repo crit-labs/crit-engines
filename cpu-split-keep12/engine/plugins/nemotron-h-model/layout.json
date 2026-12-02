@@ -1,0 +1,49 @@
+{
+  "schema": "crit-model-layout-v1",
+  "names": [
+    [
+      "^language_model\\.(backbone|lm_head|mtp)\\.",
+      "\\1."
+    ],
+    [
+      "^backbone\\.embeddings\\.",
+      "backbone.embed_tokens."
+    ]
+  ],
+  "defaults": {
+    "scoring_func": "sigmoid",
+    "norm_topk_prob": true
+  },
+  "residual": {
+    "block": "nemotron-h"
+  },
+  "mixers": {
+    "mamba": {
+      "block": "mamba2",
+      "prefix": "mixer."
+    },
+    "linear_attention": {
+      "block": "mamba2",
+      "prefix": "mixer."
+    },
+    "full_attention": {
+      "block": "nope-attention",
+      "prefix": "mixer."
+    },
+    "moe": {
+      "block": "none"
+    }
+  },
+  "ffn": {
+    "block": "auto",
+    "routed": "latent-moe",
+    "dense": "none",
+    "prefix": "mixer."
+  },
+  "expert_hidden": "moe_latent_size",
+  "draft": {
+    "block": "mtp",
+    "prefix": "mtp.",
+    "ffn_at": "layers.1."
+  }
+}
