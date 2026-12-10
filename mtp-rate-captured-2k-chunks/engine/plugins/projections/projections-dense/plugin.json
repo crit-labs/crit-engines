@@ -1,0 +1,76 @@
+{
+  "schema": "crit-plugin-v1",
+  "id": "projections-dense",
+  "title": "Dense FP64 projection",
+  "description": "The plain projection every projections plugin is compared with: y = W x with exact sums. On the device, a BF16 matrix multiplied by torch.",
+  "fills": [
+    "projections"
+  ],
+  "devices": [
+    "cuda",
+    "cpu"
+  ],
+  "provides": [
+    "rounds:projections",
+    "projections:lanes"
+  ],
+  "conflicts": [
+    "stored:nvfp4",
+    "stored:fp8"
+  ],
+  "entry": "plugin.py:create",
+  "options": {
+    "prompt": {
+      "type": "choice",
+      "default": "auto",
+      "choices": [
+        "auto",
+        "gemm",
+        "rows"
+      ],
+      "description": "prompt rows' path: auto (the default), the faster path that keeps the level the engine's configuration asks of its prompt rows (exactness, docs/PLUGINS.md#exactness): gemm where it asks repeatable, row-exact or nothing, rows where it asks exact or declared; gemm, one cuBLAS GEMM of the chunk's rows (FP32 sums whose order follows the row count: repeatable); rows, one row a call as a decode row is multiplied (each prompt row the bits of the same row decoded: exact, reading the matrix once a row)"
+    }
+  },
+  "defines": {
+    "slots": {
+      "projections": {
+        "about": "dense weight formats and their GEMM/GEMV kernels, with fused epilogues",
+        "host": {
+          "prepare": "prepare(rows) -> weight: a dense [out][in] matrix in the plugin's format",
+          "project": "project(weight, activations) -> [[out] per token]",
+          "dense": "dense(weight) -> rows: the values project multiplies with (the format's decoded matrix)"
+        },
+        "device": {
+          "load": "load(tensors, format, role=None, encode=None) -> matrix: a matrix on the device from a checkpoint's stored tensors; format is the encoding (bf16, fp8:channel, fp8:tensor, mxfp8, nvfp4; a plugin refuses one it does not take), tensors as stored ({weight, scale, global_scale, input_scale} by role); role, where the model plugin gives one, is the matrix's part in the model in the model's own words (qkv, gate_up, ...), which a plugin may choose its arithmetic by; encode, which the model plugin passes only for a matrix only a drafter reads, names a format the plugin re-encodes the stored one to (nvfp4, fp8), recorded in its facts (draft_encoding)",
+          "matmul": "matmul(x, matrix, out_dtype=None, *, prompt) -> y: y[t] = W x[t] for each token row of x ([tokens][in], the activation dtype); prompt, required, is the rows' phase (crit_plugins.device.row_groups): False for decode rows (decode tokens, verify windows), a call of at most invariant_rows(plugin) rows (DECODE_ROWS, or the facts' row_invariance rows when more), every row's bits those of the row alone, so batched decoding matches serial, and a longer decode call refused (crit_plugins.device.decode_call); True for a prompt chunk of any length, its rows the prompt rows' arithmetic, which may sum in another order than a shorter chunk unless the plugin's facts say row_invariance prompt_rows (then a row's bits are the same in any prompt chunk); out_dtype asks for the output in a dtype of its own (FP32 for logits) from the same FP32 sums"
+        }
+      }
+    },
+    "facts": {
+      "rounds:projections": {
+        "methods": {}
+      },
+      "prompts:projections": {
+        "methods": {}
+      },
+      "projections:draft-nvfp4": {
+        "about": "load(..., encode='nvfp4') re-encodes a matrix only a drafter reads to NVFP4 (a model plugin's draft-precision auto takes it in quality mode speed only where the plugin says so)",
+        "methods": {}
+      },
+      "projections:draft-fp8": {
+        "about": "load(..., encode='fp8') re-encodes a matrix only a drafter reads to FP8 rows",
+        "methods": {}
+      },
+      "projections:fused": {
+        "about": "A matmul that does its neighbour's element-wise work in its own launch (crit_plugins.fused): a prologue makes the activations as it loads them, an epilogue finishes the outputs, each output with the bits of the separate calls (the norms plugin's call, where that plugin lists the hook in its `fusable`). matmul takes prologue=NAME (silu_mul, gelu_mul, gelu_tanh_mul: x [tokens][2K], gates then values) or epilogue=(NAME, *arguments) (silu_gates, rank, divisor, scale -> (y, w)), only where fuses() says so, and refuses it elsewhere",
+        "methods": {
+          "fuses": "fuses(matrix, hook, rows, prompt) -> bool: whether a matmul of `rows` rows in that phase takes the hook (crit_plugins.fused.HOOKS) in its own launch"
+        }
+      },
+      "projections:lanes": {
+        "about": "A matmul safe on a branch's stream (crit_plugins.branches): every buffer the plugin's calls share in stream order (counters a call leaves zero, a workspace) is one per lane (crit_plugins.branches.lane()), and its calls' scratch is the engine's (context.scratch, one range a lane), so the model plugin may run its products on a second stream beside the main stream's",
+        "methods": {}
+      }
+    }
+  }
+}

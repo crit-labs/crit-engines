@@ -1,0 +1,2123 @@
+"""A model plugin composed from blocks (models/techniques, blocks.library()) by a layout (a model plugin's layout.json: models/cache/*/, or
+an engine's own), on the serving contracts every model plugin keeps (rows.py), as Core's step model.
+
+The layout names a block for each layer kind of the config (layer_types: full_attention, sliding_attention,
+linear_attention) and the FFN of each layer (`auto`: moe on the layers the config routes experts in,
+crit_models.config.routed_layers, swiglu elsewhere); the residual stream runs RMSNorm (the layout's offset: 1 + weight
+for zero-centred norms), mixer, RMSNorm with the residual add fused, FFN, the next layer's norm with its add fused.
+
+Serving: a step of many sequences' rows is one batch, its matmuls in RowGroups (exact rows); a prompt chunk ends at
+its span (Core's prompt-step budget, crit_plugins.steps: within the cancel grace at what such steps took, its peak within the device's room) or at a place the prompt cache marks;
+decode rows run in Core's captured rounds (crit_plugins.rounds.Rounds: sampled mode, greedy a row at temperature 0,
+drafted from the checkpoint's MTP layer when the selection drafts; a constrained row at width 0 where the sampler's
+rounds mask, Core staging its allowed set between rounds); replays, other constrained rows and what rounds do not hold
+run through step(); fixed-text scores run the prompt path in the same spans; Core's prompt cache keeps
+ended requests' sequences in the pools. Every tensor kept on the device is planned through the placement plugin
+first, the experts excepted where the experts plugin places them itself (experts:offload)."""
+import time
+from pathlib import Path
+
+from crit_core.batch import DECODE, DEFERRED, PREFILL, READY, PageReservations, StepLayout, step_item
+from crit_core.native import Scores, StepResult
+from crit_plugins import StepBatch
+from crit_plugins.device import RoundBatch, free_device_bytes
+from crit_plugins.host import memory_bytes
+from crit_plugins.prompt_cache import PromptCache
+from crit_plugins.ranking import top_ranked
+
+from . import residual
+from .blocks import Context
+from .checkpoint import Matrices, open_checkpoint, stop_tokens
+from .passes import Pass
+from .shape import PAGE, Shape
+from crit_plugins.steps import CONTRACT, GRACE, QUANTUM, StepBudget
+from .rows import RowGroups
+from . import shortlist as shortlists
+
+CORE_SAMPLING = ("temperature", "top_p", "top_k", "min_p", "seed")
+CONTINUATION = 8192   # replayed tokens a round slot holds
+STOPS = 8             # stop ids a row in a round slot holds
+TOP = 20              # the alternatives a token's log-probabilities carry at most (max_top_logprobs)
+PROMPT_TAIL = 8       # a prompt chunk ends this many tokens before the prompt's end, where the prompt cache marks
+PROMPT_CUT = 256      # the shortest prompt cut there: a shorter one is prefilled whole in about the cut's time
+SCORE_SLICE = 128     # rows of logits a score holds at once at most (FP32 [rows][vocabulary])
+# The bytes a score's slice holds at once at most (score_slice): its FP32 logits and their log-probabilities, the
+# two copies a slice measured at its peak, 8 bytes a logit; 128 rows of a 131,072-token vocabulary.
+SCORE_BYTES = 128 << 20
+FILL = 8192           # positions of zero KV a calibration writes at once
+PASS = "pass"         # a session's phase in a step of a pass that did not end it (passes.py)
+
+
+def _via_prompt(request):
+    """Whether the request asks its decode rows through the prompt path (StepRequest.decode_via_prompt)."""
+    return bool(getattr(request, "decode_via_prompt", False))
+
+
+class Session:
+    def __init__(self, handle, request):
+        self.handle, self.request, self.prompt = handle, request, list(request.prompt)
+        self.done, self.outputs, self.pending = 0, [], None    # rows committed; published outputs
+        self.phase, self.produced, self.rows = None, [], 0
+        self.slot, self.pages, self.last_hidden, self.mtp_done = None, 0, None, 0
+        self.graphed = False   # its last step's prompt chunk ran as a captured graph (its pools settled already)
+        self.reused = 0        # the prefix the prompt cache gave it, until its first prompt step reports it
+        self.tail = None       # the target's hidden of its last prompt chunk's last row (the prompt cache's mark)
+        self.resume = None     # the same of the row before the prefix it resumed: the MTP pool's row there is owed
+        self.constrained = False
+        self.passing = None    # the pass its prompt is in (passes.py): a span run layer by layer over several steps
+        self.settled = False   # its last step ended a pass: its pools took the span's state as its layers ran
+        self.broken = False    # a pass it did not finish moved its pools past its rows: its sequence is not kept
+
+
+class _MtpRows:
+    """The MTP pool as the prompt cache keeps it: its row of a position is written from the token after it, so of a
+    prefix it holds one row fewer than the target's pool (the last is written when the next token is known)."""
+
+    def __init__(self, pool):
+        self.pool = pool
+        self.open, self.close, self.fork = pool.open, pool.close, pool.fork
+
+    def keep(self, sequence, length):
+        self.pool.keep(sequence, min(max(length - 1, 0), self.pool.length(sequence)))
+
+    # The prompt cache's host and disk tiers (PromptTiers): the MTP pool's rows of a prefix sit one behind, its row
+    # of position p written from token p + 1, so prefix positions [start, stop) are its rows [start - 1, stop - 1).
+    def export_identity(self):
+        return "mtp:" + self.pool.export_identity()
+
+    def tier_rows(self, start, stop):
+        return max(start - 1, 0), max(stop - 1, 0)
+
+    def tier_stores(self):
+        return self.pool.tier_stores()
+
+    def tier_slots(self, sequence, start, stop):
+        return self.pool.tier_slots(sequence, start, stop)
+
+    def tier_take(self, sequence, length):
+        self.pool.tier_take(sequence, length)
+
+    def tier_reuse(self):
+        return self.pool.tier_reuse()
+
+
+class Rope:
+    """The config's rotary table on the device: FP32 inverse frequencies (partial rotation: rotary_dim / 2 of them) and
+    the attention factor cos and sin are scaled by."""
+
+    def __init__(self, config, head_dim, device, rope=None):
+        """rope: the rope parameters of one layer type (a config that keys its rope by layer type), the config's own
+        by default."""
+        import torch
+        from ..rope.rope_table import rope_table   # attention-state's derivation from the config's rope parameters
+        table = rope_table(config.rope if rope is None else rope, head_dim, config.max_positions)
+        self.freqs = torch.tensor(table.inv_freq, dtype=torch.float32, device=device)
+        self.scale = float(table.attention_factor)
+
+
+class Layer:
+    """A decoder layer: its mixer and FFN blocks, what the residual keeps for it (residual.py: a pre-norm stream's two
+    norm weights, the streams' two mixes) and the blocks that add rows into the residual before it."""
+
+    def __init__(self, kind, mixer, ffn, res, before=()):
+        self.kind, self.mixer, self.ffn, self.res, self.before = kind, mixer, ffn, res, list(before)
+
+
+def _gather_rows(torch, into, source, index):
+    """into[r] = source[r, index[r]] (into [rows][w], source [rows][n][w], index [rows] int64): one gather, written
+    in place where the dtypes agree."""
+    rows, width = into.shape
+    index = index[:, None, None].expand(rows, 1, width)
+    if into.dtype == source.dtype:
+        torch.gather(source, 1, index, out=into[:, None])
+    else:
+        into.copy_(source.gather(1, index).squeeze(1))
+
+
+class MtpHead:
+    """The model's device draft head (draft:head-device) over the checkpoint's MTP layer, for captured rounds of up to
+    `rows` rows at up to `widest` drafts. features[r][c] is the target's draft feature (the residual's: its
+    final-normed hidden state, or its streams) of the last round's verify column c of row r (the seed's: the prompt's
+    last row), which the catch-up reads with the emitted token c at position frontier - n + c; hidden[r] is the
+    chain's last MTP feature and out[r] the rows the draft head reads of it.
+
+    With trees (draft:head-tree, a drafter that drafts trees in the selection), logits(depth, tokens [rows][F], view,
+    parents [rows][F]) drafts a frontier of F entries a depth, each along its own path: the frontier entries so far
+    are columns of the MTP layer's own tree (column c's KV at frontier + c, its rotary position frontier + depth - 1,
+    its input the feature its parent entry's step gave, or the catch-up's for the root's children), run in one pass
+    under the ancestor masks (attention:tree), so each entry's logits are those of the chain along its path. At most
+    `widest` entries a round (the chain's own positions). The round's verify keeps every node's feature (verified);
+    commit_round lays the accepted path's out as the next catch-up reads them, columns 0 .. n - 1."""
+    trees = True   # draft:head-tree
+
+    def __init__(self, model, rows, widest, trees=False):
+        torch = model.torch
+        self.m, self.torch, self.rows, self.widest, self.cols = model, torch, rows, widest, widest + 1
+        bf16 = dict(dtype=torch.bfloat16, device=model.device)
+        self.width = model.residual.width
+        self.features = torch.zeros(rows, self.cols, self.width, **bf16)
+        self.hidden = torch.zeros(rows, self.width, **bf16)
+        self.out = torch.zeros(rows, model.hidden, **bf16)
+        self.catch = RoundBatch(rows, widest, model.device)
+        self.chain = RoundBatch(rows, 0, model.device)
+        self.tree_mode = bool(trees)
+        if self.tree_mode:   # a tree round's verified features and the MTP layer's own tree, allocated once
+            long = dict(dtype=torch.int64, device=model.device)
+            entries = max(widest, 1)
+            self.verified = torch.zeros(rows, self.cols, self.width, **bf16)
+            self.tree = RoundBatch(rows, entries - 1, model.device)
+            self.tree_tokens = torch.zeros(rows, entries, **long)
+            self.tree_parent = torch.full((rows, entries), -1, **long)
+            self.tree_depth = torch.zeros(rows, entries, **long)
+            self.tree_input = torch.zeros(rows, entries, self.width, **bf16)
+            self.tree_feature = torch.zeros(rows, entries, self.width, **bf16)
+            self.tree_positions = torch.zeros(rows * entries, **long)
+            self.tree_parents = torch.zeros(rows * entries, **long)
+            self.columns, self.previous = 0, 0   # the tree's entries so far and where the last depth's begin
+
+    def seed_feature(self, slot, hidden):
+        self.features[slot, 0].copy_(hidden)
+
+    def move(self, source, target):
+        self.features[target].copy_(self.features[source])
+        self.hidden[target].copy_(self.hidden[source])
+        self.out[target].copy_(self.out[source])
+
+    def keep_features(self, view, hidden):
+        rows, cols = view.rows, view.width + 1
+        held = (view.hold[:rows] > 0)[:, None, None]
+        kept = (self.verified if self.tree_mode else self.features)[:rows, :cols]
+        if hidden.dtype == kept.dtype:   # in place: one launch
+            self.torch.where(held, kept, hidden, out=kept)
+        else:
+            kept.copy_(self.torch.where(held, kept, hidden))
+
+    def catch_up(self, view):
+        rows, cols, w = view.rows, self.cols, self.width
+        count = view.catch_up_count[:rows]
+        base = view.frontier[:rows] - count
+        # the previous round's tokens, which the round's advance rewrites only after the catch-up read them
+        batch = self.catch.fill(rows, self.widest, base, view.catch_up_tokens[:rows], fresh=True)
+        out, feature = self.m._mtp(batch.tokens_t, self.features[:rows].reshape(rows * cols, w), batch)
+        last = (count - 1).clamp(min=0)
+        _gather_rows(self.torch, self.hidden[:rows], feature.view(rows, cols, w), last)
+        _gather_rows(self.torch, self.out[:rows], out.view(rows, cols, -1), last)
+
+    def logits(self, depth, tokens, view, parents=None):
+        rows = view.rows
+        if parents is not None:
+            return self._tree_logits(depth, tokens, view, parents)
+        if depth:
+            # depth 1 reads the frontier itself as its positions (no add): the round's advance moves it only later
+            frontier = view.frontier[:rows] if depth == 1 else view.frontier[:rows] + (depth - 1)
+            batch = self.chain.fill(rows, 0, frontier, tokens[:rows, None], fresh=True)
+            self.out[:rows], self.hidden[:rows] = self.m._mtp(batch.tokens_t, self.hidden[:rows], batch)
+        return self.m._logits_rows(self.out[:rows], draft=True)
+
+    def _tree_logits(self, depth, tokens, view, parents):
+        """[rows][F][vocabulary]: the logits after each frontier entry (tokens [rows][F], parents [rows][F] its parent
+        among the last depth's entries, -1 for the root's children), each along its own path."""
+        rows, f = view.rows, tokens.shape[1]
+        if not self.tree_mode:
+            raise ValueError("model-template: the MTP head drafts trees where a drafter that drafts trees is in the "
+                             "selection at load")
+        if depth == 0:
+            self.columns, self.previous = 0, 0
+            return self.m._logits_rows(self.out[:rows], draft=True)[:, None]
+        first, end = self.columns, self.columns + f
+        if end > self.widest:
+            raise ValueError(f"model-template: the tree's frontier entries reach {end} a round, and the MTP head "
+                             f"writes at most the width ({self.widest}) a round: draft-trees' depth and beam ask more "
+                             "than option width gives")
+        self.tree_tokens[:rows, first:end] = tokens[:rows]
+        self.tree_depth[:rows, first:end] = depth
+        if depth == 1:   # the root's children: the catch-up's feature, no parent among the entries
+            self.tree_parent[:rows, first:end] = -1
+            self.tree_input[:rows, first:end] = self.hidden[:rows, None].expand(rows, f, self.width)
+        else:
+            parent = self.previous + parents[:rows]
+            self.tree_parent[:rows, first:end] = parent
+            self.tree_input[:rows, first:end] = self.tree_feature[:rows].gather(
+                1, parent[:, :, None].expand(rows, f, self.width))
+        n, frontier = end, view.frontier[:rows]
+        batch = self.tree.fill(rows, n - 1, frontier, self.tree_tokens[:rows, :n])
+        self.tree_positions[:rows * n].view(rows, n).copy_(frontier[:, None] + self.tree_depth[:rows, :n] - 1)
+        self.tree_parents[:rows * n].view(rows, n).copy_(self.tree_parent[:rows, :n])
+        batch.tree_positions_t, batch.tree_parents_t = self.tree_positions[:rows * n], self.tree_parents[:rows * n]
+        try:
+            out, feature = self.m._mtp(batch.tokens_t, self.tree_input[:rows, :n].reshape(rows * n, self.width), batch)
+        finally:
+            batch.tree_positions_t = batch.tree_parents_t = None
+        self.tree_feature[:rows, :n] = feature.view(rows, n, self.width)
+        self.columns, self.previous = end, first
+        out = out.view(rows, n, -1)[:, first:end]
+        return self.m._logits_rows(out.reshape(rows * f, -1), draft=True).view(rows, f, -1)
+
+    def commit_round(self, view):
+        """Chains: nothing beyond the MTP pool's own commit (its positions are rewritten by the next catch-up). Trees:
+        the accepted path's verified features as columns 0 .. n - 1, which the next catch-up reads (idempotent: a
+        truncation commits again; a held row keeps its features)."""
+        if not self.tree_mode:
+            return
+        rows, cols = view.rows, view.width + 1
+        path = getattr(view, "tree_path", None)
+        if path is None:
+            self.features[:rows, :cols] = self.verified[:rows, :cols]
+            return
+        along = self.verified[:rows, :cols].gather(
+            1, path[:rows, :cols].clamp(min=0)[:, :, None].expand(rows, cols, self.width))
+        held = (view.hold[:rows] > 0)[:, None, None]
+        self.features[:rows, :cols] = self.torch.where(held, self.features[:rows, :cols], along)
+
+
+def _tiers_asked(options):
+    """Whether the options ask the prompt cache for a host or a disk tier."""
+    return float(options.get("prompt_cache_host_share") or 0.0) > 0 or bool(options.get("prompt_cache_disk"))
+
+
+def _host_available():
+    """The host memory a process can take without paging (Core's reading: Linux's MemAvailable, Windows'
+    available physical memory)."""
+    return memory_bytes()["available"]
+
+
+class ComposedModel(Shape):
+    head_shortlist = draft_shortlist = None   # the heads' vocabulary shortlists (head_vocab, draft_vocab): none
+    shortlist_facts = {}
+
+    def __init__(self, context, options, parts, layout, blocks=None, folder=None, residuals=None):
+        import torch
+        from crit_core.model import parse_model_config
+        self.torch, self.parts = torch, parts
+        self.folder = folder   # the plugin's folder, whose plugin.json declares the kernels its blocks load
+        self.placed = {}       # where the placement plugin put each planned group (a block's lookup table)
+        self._ropes = {}       # rotary tables of other head widths than the model's (rope_of)
+        from crit_models.config import architecture
+        config = architecture(parse_model_config(context.config))
+        self.quant = context.config.get("quantization_config") or config.get("quantization_config") or {}
+        self.device = torch.device(str(getattr(context, "device", None) or "cuda"))
+        self.proj, self.attention, self.sampler = parts["projections"], parts["attention"], parts["sampler"]
+        self.norms, self.embeddings = parts["norms"], parts["embeddings"]
+        self.recurrence, self.router, self.experts = parts.get("recurrence"), parts.get("router"), parts.get("experts")
+        self.drafter = parts.get("drafter")
+        self.fused_norms = "norms:fused" in parts.facts("norms")
+        # The projections' activation forms the norms plugin's row functions also write (crit_plugins.quantized)
+        self.quantize_forms = tuple(getattr(self.norms, "quantize", ()) or ())
+        # The element-wise calls the projections may do in their own launch, which the blocks ask Context.fuses about
+        from crit_plugins.fused import attention_fusable, experts_fusable, fusable
+        self.fusable = fusable(self.norms, parts.facts("projections"))
+        # ... the experts' epilogues the experts plugin may do in its combine (Context.experts_fuse)
+        self.experts_fusable = experts_fusable(self.norms, parts.facts("experts")) if self.experts is not None else ()
+        # ... and the attention's epilogues the attention plugin may do in its last launch (Context.attention_fuses)
+        self.attention_fusable = attention_fusable(self.norms, parts.facts("attention"))
+        # Whether a block's independent work may run on a second stream (crit_plugins.branches, Context.beside)
+        from crit_plugins.branches import usable
+        self.branches = (bool(options["branches"]) and self.device.type == "cuda"
+                         and usable(parts, ("projections", "norms")))
+        from crit_plugins.kernels import exactness as asked_exactness, quality_mode
+        self.speed = quality_mode() == "speed"
+        # The blocks' strict paths (blocks.py: exactness): each row computed on its own, as a decode row is, where the
+        # engine asks its rows more than relaxed's floor; their fast paths where it asks nothing or relaxed
+        asked = asked_exactness()
+        self.rows_alone = asked is not None and any(level != "repeatable" for level in asked.values())
+        # Speed mode: short convolutions read their 16-bit rows as they are (their outputs in 16 bits), not FP32 copies
+        self.conv_rows_as_stored = self.speed
+        self.offload = "experts:offload" in parts.facts("experts")
+        # an experts plugin that computes decode rows and prompt rows apart (its prompt arithmetic may differ)
+        self.phased_experts = "experts:phases" in parts.facts("experts")
+        self.rows = RowGroups(self.proj)
+        # The checkpoint's headers and tensors: the model folder's (its safetensors files, or a GGUF read under the same
+        # names), or one the context hands over (a planner reading a checkpoint manifest, tests/support/dry_plan.py,
+        # has headers and no weights).
+        handed = getattr(context, "checkpoint", None)
+        ck, matrices = (handed, Matrices) if handed is not None else open_checkpoint(context.model, context.config,
+                                                                                      layout)
+        self.matrices = matrices(ck, self.proj, self.quant, self.device)
+        # A GGUF's experts as stored where the experts plugin computes them so (experts:gguf), else their values
+        self.matrices.stored_experts = "experts:gguf" in parts.facts("experts")
+        # The model before its weights (shape.py): layer kinds, residual, draft layer, decoder prefix, KV pools. The
+        # plugin's resolve() is the same Shape alone, so what the load makes is what it resolved.
+        Shape.__init__(self, config, options, layout, blocks, ck, residuals=residuals,
+                       context_tokens=context.context_tokens,
+                       steps=getattr(context, "steps", None),
+                       drafter=self.drafter is not None, facts=parts.facts)
+        prefix = self.prefix
+        if self.drafter is not None and not (self.mtp or self.draft_block is not None):
+            if (layout.get("draft") or {}).get("companion"):
+                raise ValueError(f"model-template drafts from a companion drafter ({layout['draft']['companion']}, "
+                                 "the layout's draft): the selection has a drafter, so set option mtp and give its "
+                                 "folder (option draft_folder, or a folder beside the checkpoint), or leave the "
+                                 "drafter slot empty")
+            raise ValueError("model-template drafts from the checkpoint's MTP layer: the selection has a drafter, so "
+                             "set option mtp and give a checkpoint with its draft layer's tensors (the layout's draft "
+                             "prefix), or leave the drafter slot empty")
+        if getattr(self.drafter, "uses_head", True) is False:
+            # A drafter that never asks the draft head (mtp-decode's copy drafts alone) would leave the draft layer
+            # loaded, written at every prompt position and caught up every round, while none of its drafts is one.
+            raise ValueError(f"model-template drafts from the checkpoint's MTP layer, and the drafter "
+                             f"{parts.plugin('drafter')}, as configured, never asks the model's draft head (mtp-decode "
+                             "at override 0 proposes prompt copies alone): select greedy-head-drafter for the draft "
+                             "layer's chain, give mtp-decode an override of 1 or more (the chain, long copies over "
+                             "it), or leave the drafter slot empty")
+        for key, want in (layout.get("requires") or {}).items():   # parts of the family this layout does not compute
+            found = config.get(key)
+            if (found or type(want)()) != want:
+                raise ValueError(f"model-template: the {layout.get('name')} layout computes checkpoints whose {key} is "
+                                 f"{want!r}, and this one's is {found!r}: its layers have a part no block here computes")
+        routed = set(config.routed_layers())   # checkpoint layers
+        if layout.get("routed_if") and not self.setting(layout["routed_if"]):
+            routed = set()   # the family's switch for its experts (a config key) is off: every layer is dense
+        self.routed = {i for i, source in enumerate(self.sources) if source in routed}
+        # The gate of the MLPs' and the experts' product: SiLU (SwiGLU), or GELU in its tanh form.
+        from crit_models.checkpoint import CheckpointView
+        act = CheckpointView(config).activation or "silu"   # its config_keys.json activation keys
+        # The table's activation the config's name means (crit_plugins.primitives: relu2, an ungated block, relu(up)^2
+        # of a family whose MLPs have no gate rows); softcapped_silu comes from the layout's caps below
+        from crit_plugins import primitives
+        self.activation = primitives.of_config(act)
+        if self.activation is None:
+            raise ValueError(f"model-template: the checkpoint's activation is {act}; its blocks compute "
+                             + ", ".join(n for a in primitives.activations()
+                                         for n in primitives.activation(a)["config_names"]))
+        # Experts whose SwiGLU caps its linear gate factor and its up projection (the layout's expert_caps: the
+        # config keys of the two caps)
+        caps = tuple(float(self.setting(key)) for key in layout.get("expert_caps") or ())
+        if caps and self.activation == "silu":
+            self.activation = "softcapped_silu"
+        if self.routed and self.activation != "silu" and self.experts is not None:
+            if "experts:activations" not in parts.facts("experts"):
+                raise ValueError(f"model-template: the checkpoint's experts are gated by {self.activation}, and the "
+                                 f"experts plugin {parts.plugin('experts')} computes SwiGLU blocks alone (it does not "
+                                 "provide experts:activations)")
+            try:
+                if caps:
+                    self.experts.activate(self.activation, caps=caps)
+                else:
+                    self.experts.activate(self.activation)
+            except (TypeError, ValueError) as error:
+                raise ValueError(f"model-template: the checkpoint's experts are gated by {self.activation}"
+                                 + (f" with caps {caps}" if caps else "") + f", which the experts plugin "
+                                 f"{parts.plugin('experts')} does not compute ({error})") from None
+        # The experts slot's layer ids: the routed checkpoint layers in order, then the draft layer's (every experts
+        # plugin holds layers 0 .. n - 1); the layers that run one checkpoint layer share its experts.
+        slot_of = {source: k for k, source in enumerate(sorted(routed))}
+        self.expert_ids = {layer: slot_of[self.sources[layer]] for layer in sorted(self.routed)}
+        # The routed experts' input width: the hidden size, or a latent one (the layout's expert_hidden names its config
+        # key: experts that run between a down and an up projection of the hidden row)
+        self.expert_hidden = int(self.setting(layout["expert_hidden"]) if layout.get("expert_hidden") else self.hidden)
+        self.expert_slots = len(slot_of)
+        self._slots_needed()
+
+        # -- names -----------------------------------------------------------------------------------------------------
+        # The output head: lm_head at the root, else beside the decoder under a leading part of its prefix (the
+        # checkpoint view's rule); none stored: tied to the embeddings
+        self.head_base = self.view.head_matrix(self.residual.anchor(), self.matrices.has)
+        tied = self.head_base is None
+        embed_name = prefix + "embed_tokens.weight"
+        # Where a routed layer's experts are stored under its prefix: the FFN's prefix (none for a block made at
+        # its layer's), then the experts' own.
+        ffn = dict(layout.get("ffn") or {})
+        routed_block = self._block(ffn.get("routed", "moe") if ffn.get("block", "auto") == "auto" else ffn["block"])
+        self.experts_at = (("" if getattr(routed_block, "at_layer", False) else ffn.get("prefix", "mlp."))
+                           + ffn.get("experts", "experts."))
+        experts_prefixes = sorted({f"{self.layer_prefix(i)}{self.experts_at}".rstrip(".") for i in self.routed})
+        if self.mtp:
+            experts_prefixes.append(self._draft_experts())
+        outside = set(self.residual.names(prefix))
+        tables = {}   # the lookup tables the layout's blocks read rows of: plan name -> (bytes, tensor prefix)
+        for i in range(self.layers):
+            for spec in self._before(i):
+                found = getattr(self._block(spec["block"]), "tables", None)
+                if found is not None:
+                    tables.update(found(self, self.layer_prefix(i) + spec.get("prefix", ""), spec))
+        tabled = tuple(at for _, at in tables.values())
+        kept = [n for n in ck.names() if (n.startswith(prefix + "layers.") or n in outside
+                                          or (not tied and n.startswith(self.head_base + ".")) or (self.mtp and n.startswith(self.draft_prefix)))
+                and not n.startswith(tabled)]
+        offloaded = [n for n in kept if self.offload and any(n.startswith(p) for p in experts_prefixes)]
+
+        # -- the plan ----------------------------------------------------------------------------------------------------
+        linear = [i for i, k in enumerate(self.kinds) if k == "linear_attention"]
+        # The KV pools' bytes as the kv_cache plugin prices a position (its position_bytes), whole pages of the
+        # plugin's page (its `page` option: one definition, the pools made below take it too).
+        self.page = int(getattr(parts["kv_cache"], "page", None) or PAGE)
+        kv_bytes = self.kv_device_bytes(getattr(parts["kv_cache"], "position_bytes", None))
+        state_bytes = 0
+        if linear:
+            heads, keys, values, conv, kernel, key_heads = self.state_shape()
+            n, cap = self.sequences + 1, self.width + 1
+            state_bytes = len(linear) * n * (heads * keys * values + conv * (kernel - 1) + 2 * conv * cap
+                                             + 2 * cap * (key_heads * keys + heads + heads * values)) * 4
+            state_bytes = int(state_bytes * 1.05) + (32 << 20)
+        declared = self.declared
+        for d in declared:
+            if d["kind"] == "window":   # a convolution's window of each sequence and round row, FP32 (keys: KV)
+                span = (d["kernel"] - 1) * d.get("dilation", 1) + 2 * (self.width + 1)
+                rows = len(d["layers"]) * (self.sequences + 1)
+                state_bytes += int(rows * d["channels"] * span * 4 * 1.05) + (8 << 20)
+        self.activations = self.step_plan.activations(int(options["activations_mib"]) << 20)
+        away = set(offloaded)   # once: a checkpoint of routed experts names hundreds of thousands of tensors
+        tensors = {name: ck.nbytes(name) for name in kept if name not in away}
+        if self.routed and self.experts is not None and "experts:mxfp8" not in parts.facts("experts"):
+            # MXFP8 expert stacks an experts plugin without MXFP8 bundles takes as their BF16 values (MoE): two bytes a
+            # code where the checkpoint keeps one
+            for base in experts_prefixes:
+                for part in ("gate_up_proj", "down_proj"):
+                    name = f"{base}.{part}.weight"
+                    if name in tensors and self.matrices.has(f"{base}.{part}") \
+                            and self.matrices.format(f"{base}.{part}") == "mxfp8":
+                        tensors[name] *= 2
+        # The token embeddings: a lookup table a placement may put off the device where they can be read in place,
+        # else a device weight like any other.
+        self.embed_plan = "tables.embed_tokens" if self._embed_in_place(embed_name) else "embed_tokens"
+        tensors[self.embed_plan] = self._table_bytes([embed_name], ck.nbytes(embed_name))
+        # A head of padded rows: in speed mode up to a multiple of 16 where the file stores that many (an FP8 head's
+        # rows, quantized-projections' cuBLASLt shape), the logits cut back to the vocabulary
+        head_name = self.head_base if not tied else prefix + "embed_tokens"
+        self.head_rows = self.vocabulary
+        if self.speed and self.vocabulary % 16:
+            self.head_rows = min(-(-self.vocabulary // 16) * 16, self.matrices.rows(head_name))
+        self._held_bytes(tensors, head_name, tied, tuple(experts_prefixes))
+        tensors.update({name: self._table_bytes(sorted(n for n in ck.names() if n.startswith(at) and n.endswith("weight")),
+                                                nbytes) for name, (nbytes, at) in tables.items()})
+        tensors.update({"kv": kv_bytes, "states": state_bytes, "activations": self.activations})
+        # A drafter technique's cache positions a round slot: the KV's, a round's width and the rows its pass writes
+        # past the pending token (spare)
+        self.draft_tokens = self.kv_tokens + self.width + (self.draft_block.spare if self.draft_block is not None else 0)
+        if self.draft_block is not None:
+            tensors["drafter"] = self.draft_block.device_bytes(ck, self.vocabulary, self.concurrency, self.draft_tokens)
+        if self.mtp and options["draft_head"] != "shared":
+            head_bytes = ck.nbytes(self.head_base + ".weight" if not tied else embed_name)
+            tensors["draft_head"] = head_bytes // 2 if options["draft_head"] == "nvfp4" else head_bytes
+        # The vocabulary shortlists (shortlist.py): each the head's rows of its ids, a copy beside the full head
+        self.shortlist_asked = self._shortlists_asked(options, asked)
+        for key, size in self.shortlist_asked.items():
+            stored = ck.nbytes(self.head_base + ".weight" if not tied else embed_name)
+            tensors[key] = -(-stored * min(-(-size // shortlists.ROWS_MULTIPLE) * shortlists.ROWS_MULTIPLE,
+                                           self.vocabulary) // max(self.vocabulary, 1))
+        if self.mtp and self._draft_moe():
+            self.expert_ids[self.layers] = self.expert_slots
+            self.expert_slots += 1
+        # The format the experts slot holds every layer's experts in: the first routed layer's. A draft layer's
+        # experts stored otherwise are re-encoded to it (draft-only: the target verifies every draft).
+        self.expert_format = None
+        if self.routed:
+            first = f"{self.layer_prefix(min(self.routed))}{self.experts_at}"
+            self.expert_format = ("bf16" if first + "gate_up_proj" in ck
+                                  else self.matrices.format(first + "gate_up_proj")
+                                  if self.matrices.has(first + "gate_up_proj")   # stacks stored as matrices
+                                  else self.matrices.format(first + ("0.gate_proj" if self.matrices.has(first + "0.gate_proj")
+                                                                     else "0.up_proj")))   # ungated: up alone
+        if self.offload:
+            moe, fmt, stored = config.moe, self.expert_format, {}
+            if fmt.startswith("gguf:") and not self.matrices.stored_experts:
+                fmt = "bf16"
+            if fmt.startswith("gguf:"):   # each layer's experts as the file stores them: its formats, a layer each
+                fmt, stored["formats"] = "gguf", {
+                    k: self.matrices.expert_formats(f"{self.layer_prefix(i)}{self.experts_at}" if i < self.layers
+                                                    else self._draft_experts() + ".")
+                    for i, k in self.expert_ids.items()}
+            # what the slot is begun with; a GGUF's layers each keep their own formats
+            self.expert_format = None if fmt == "gguf" else fmt
+            # decode_rows and top: the most rows one decode round runs through a layer, the slots a layer whose misses
+            # go over the link may take a round. A captured round's victims are listed once, so every plan of the
+            # round counts: the draft layer runs each request's catch-up (width + 1 columns) and then its chain's
+            # width - 1 steps (MtpHead), the decoder's layers a verify of width + 1 columns.
+            rows = self.width + 1 + max(0, self.width - 1)
+            self.experts.begin(self.expert_slots, moe.experts, fmt, self.expert_hidden, moe.moe_intermediate_size,
+                               device_bytes=kv_bytes + state_bytes + self.activations,
+                               decode_rows=self.concurrency * rows, top=moe.experts_per_token, **stored)
+        free = self._free()   # after the load's own temporaries go back to the device
+        placed = self.placed = self._place_groups(tensors, free)
+        if any(place != "device" for name, place in placed.items() if not name.startswith("tables.")):
+            raise ValueError("model-template keeps every weight, the KV and the states on the device (routed experts "
+                             "off it through an experts plugin that places them: expert-offload)")
+
+        # -- the embedding rows (first, while the device has the room for the table in transit) ------------------------
+        self.embed = self._embedding(embed_name)
+
+        # -- the layers ------------------------------------------------------------------------------------------------
+        self.residual.load(prefix)
+        self.head = self.matrices.load([head_name], "head", rows=self.head_rows)
+        self.rope = Rope(config, self.head_dim, self.device)
+        scale = layout.get("embed_scale")
+        if scale not in (None, "sqrt_hidden"):
+            raise ValueError(f"model-template: the layout's embed_scale is sqrt_hidden, not {scale!r}")
+        self.embed_scale = float(torch.tensor(self.hidden ** 0.5).to(torch.bfloat16)) if scale else None
+        self.softcap = float(self.setting(layout["logit_softcap"]) or 0.0) if layout.get("logit_softcap") else 0.0
+        # The recurrence's geometry, from the block that runs the linear-attention layers (gated-delta's geometry())
+        geometry = next((cls.geometry for spec in (self.layout.get("mixers") or {}).values()
+                         for cls in [self.blocks.get(spec.get("block"))] if callable(getattr(cls, "geometry", None))),
+                        None) if linear else None
+        self.geometry = geometry(self) if geometry else None
+        self.decoder = []
+        for i, kind in enumerate(self.kinds):
+            p = self.layer_prefix(i)
+            before = [self._block(spec["block"])(self, i, p + spec.get("prefix", ""), spec) for spec in self._before(i)]
+            self.decoder.append(Layer(kind, self._mixer(i, p), self._ffn(i, p), self.residual.layer(p), before))
+        # The ids some blocks read beside each token's own (hashed n-grams): each token's window of this many ids.
+        self.window_tokens = max((getattr(block, "token_window", 0) for layer in self.decoder
+                                  for block in layer.before), default=0)
+        self._check_router()
+
+        # -- the MTP layer (draft-only: its matrices may be re-encoded, the stored target verifies every draft) ----------
+        self.mtp_layer, self.draft_matrix = None, self.head
+        if self.mtp:
+            encode = self.options["mtp_encode"]
+            self.mtp_layer = self._draft_layer(p=self.draft_prefix, encode=None if encode == "bf16" else encode)
+            if options["draft_head"] != "shared":
+                self.draft_matrix = self._head_slices(int(options["draft_head_slices"]), options["draft_head"],
+                                                      head_name)
+        self.draft_bytes = self._draft_bytes(tied, embed_name) if self.mtp else 0
+        self.head_shortlist, self.draft_shortlist = self._shortlists(context, head_name)
+        # A drafter technique's head (feature_head: it reads the prompts' feature rows, the residual's tapped rows
+        # then the final-normed row): its weights and the head folded through ours, while the checkpoint is open
+        self.feature_head = None
+        if self.draft_block is not None:
+            taps = self.taps = tuple(self.draft_block.taps(len(self.sources)))   # residual.py drives any residual
+            self.feature_head = self.draft_block.head(taps, self.concurrency, self.width, self.draft_tokens,
+                                                      lambda c: c.get(head_name + ".weight", "cpu")[:self.vocabulary])
+            self.draft_bytes = self.draft_block.weight_bytes(ck, self.vocabulary)
+
+        # -- the pools -------------------------------------------------------------------------------------------------
+        kv = parts["kv_cache"]
+        self.pools = {}
+        for spec in self.planned_pools():   # the KV pools Shape resolved, which the plugin's resolve() priced
+            window = spec["sliding"]
+            extra = dict(sliding=window, span=self.chunk + self.width + 1, positions=self.kv_tokens) if window else {}
+            if spec["value_dim"] is not None:
+                extra["value_dim"] = spec["value_dim"]
+            made = self.pools[spec["key"]] = kv.pool(spec["layers"], spec["kv_heads"], spec["head_dim"],
+                                                     spec["tokens"], self.device, spec["dtype"], page=self.page, **extra)
+            if spec["kind"] == "kv" and self.kv_scales:
+                for i in spec["layers"]:
+                    made.set_scales(i, *self.decoder[i].mixer.kv_scales)
+        if linear:
+            heads, keys, values, conv, kernel, key_heads = self.state_shape()
+            # (rows: the rounds' slots, which a commit that keeps a state per slot sizes itself by)
+            self.pools["states"] = self.recurrence.pool(linear, heads, keys, values, self.device, self.sequences,
+                                                        widest=self.width, conv=(conv, kernel),
+                                                        key_heads=key_heads, rows=self.concurrency)
+        for d in declared:
+            if d["kind"] == "window":   # a convolution's window (the pools of keys are KV pools, made above)
+                if self.recurrence is None:
+                    raise ValueError(f"model-template: the selection leaves recurrence empty, which keeps the "
+                                     f"convolution window {d['key']}")
+                self.pools[d["key"]] = self.recurrence.pool(
+                    d["layers"], 1, 1, 1, self.device, self.sequences, widest=self.width,
+                    conv=(d["channels"], d["kernel"], d.get("dilation", 1)), rows=self.concurrency)
+        # The pools by what follows them: the draft layer's (a row behind the target's: written from the token after),
+        # the state pools (a sequence's recurrent state and convolution windows), and the rest, KV and keys a position.
+        windows_declared = {d["key"] for d in declared if d["kind"] == "window"}
+        self.draft_keys = [k for k in self.pools if k == "mtp" or (isinstance(k, str) and k.startswith("mtp-"))]
+        self.state_keys = [k for k in self.pools if k == "states" or k in windows_declared]
+        aside = set(self.draft_keys) | set(self.state_keys)
+        self.kv_keys = [k for k in self.pools if k not in aside]
+        # The pool a kept sequence's length is read from and the prompt cache is priced against: a full one where any
+        # holds every position (a sliding window's ring holds at most its ring of a sequence).
+        self.pool = self.pools.get("kv") or next((self.pools[k] for k in self.kv_keys
+                                                  if not getattr(self.pools[k], "sliding", 0)), self.pools[self.kv_keys[0]])
+        self.kv_pools = [self.pools[k] for k in self.kv_keys]
+        self.state_pools = [self.pools[k] for k in self.state_keys]
+        self.draft_pools = [self.pools[k] for k in self.draft_keys]
+        self.states = self.state_pools[0] if self.state_pools else None
+        pages = -(-self.kv_tokens // self.page)
+        self.reservations = PageReservations(pages, self.page, self.context, verify_rows=self.width + 1)
+        self.stops = stop_tokens(context.model, context.config)
+        self.handles = 0
+        if self.offload:
+            self.experts.open()
+
+        # -- passes: prompt spans run layer by layer where a layer's experts come to the device for a chunk ---------------
+        # What a pass asks of a layer: the KV pools its blocks write (their slots are reserved for each chunk as it
+        # runs the layer) and the state pools that follow it (they accept each chunk as it ran).
+        self.layer_pools = [[key for key in (getattr(layer.mixer, "pool", None), getattr(layer.mixer, "index", None))
+                             if key in self.kv_keys] for layer in self.decoder]
+        self.layer_states = [[self.pools[key] for key in dict.fromkeys(
+            [getattr(layer.mixer, "pool", None)] + [getattr(block, "pool", None) for block in layer.before]
+            + list(getattr(layer.mixer, "windows", ())))
+            if key in self.state_keys] for layer in self.decoder]
+        self.passes, self.passes_reason = self._passes(options)
+        self.pass_bytes = int(options["pass_mib"]) << 20
+        # The most prompt tokens a pass holds (Core's prefill_pass_tokens): those whose states its budget keeps, a
+        # prefill chunk at least.
+        self.pass_tokens = max(self.chunk, min(self.context, self.pass_bytes // residual.carry(self, 2))
+                               // QUANTUM * QUANTUM)
+        # A step of a pass ends within the span budget and half the cancel grace: a cancel then also gives back
+        # what the pass holds (its states, the pages it reserved), which costs the driver time by the gigabyte.
+        self.pass_seconds = min(self.step_plan.seconds(options["span_seconds"]), GRACE / 2)
+        self.passed = {"passes": 0, "tokens": 0, "steps": 0, "chunks": 0, "dropped": 0, "open": 0}
+
+        # -- spans: every prompt step within the cancel grace and the device's room ----------------------------------------
+        self.spans = self._spans(options)
+        self.ck.close()
+        self.ck = None   # the file handles go: every tensor is where its plan put it
+
+        # -- the prompt cache --------------------------------------------------------------------------------------------
+        # Made before the rounds and prompt chunks, so its host arena is touched on a thread of its own while they are
+        # made; a load refused after it closes it, leaving no tiers' threads or pinned arena behind.
+        self.cache, self.tiers_reason = None, None   # tiers_reason: why the options' host and disk tiers are off
+        if self.kept:
+            pools = list(self.kv_pools) + [_MtpRows(pool) for pool in self.draft_pools]
+            tiers = self._tiers(context, options)
+            self.cache = PromptCache(pools, states=list(self.state_pools), entries=self.kept, marks=2, marking=1,
+                                     tail=PROMPT_TAIL, tail_least=PROMPT_CUT, tiers=tiers)
+            self.tiers_reason = self.tiers_reason or self.cache.tiers_off
+        elif _tiers_asked(options):
+            self.tiers_reason = "the prompt cache is off (prompt_cache 0): the tiers copy what it keeps"
+        try:
+            self._rounds_and_chunks(parts, options)
+        except BaseException:
+            if self.cache is not None:
+                self.cache.close()
+            raise
+
+    def _rounds_and_chunks(self, parts, options):
+        """Core's captured rounds and the captured prompt chunks the options ask."""
+        # -- rounds ------------------------------------------------------------------------------------------------------
+        uses = ["projections", "attention", "kv_cache", "norms", "embeddings"] + [
+            slot for slot, part in (("recurrence", self.recurrence), ("router", self.router),
+                                    ("experts", self.experts)) if part is not None]
+        self.uses = uses
+        self.rounds, self.slots, self.draft_head, self.ring = None, [], None, None
+        if options["rounds"]:
+            from crit_plugins.rounds import Rounds, TokenRing, width_policy
+            pools = list(self.pools.values())
+            if self.window_tokens > 1:   # each round slot's last ids, which a verify's windows start from
+                self.ring = TokenRing(self.concurrency, self.window_tokens - 1, self.device)
+                pools.append(self.ring)
+            drafting = {}
+            if self.mtp or self.draft_block is not None:
+                self.trees = self.drafter is not None and "draft:tree" in parts.facts("drafter")
+                if self.trees:
+                    self._check_trees(parts)
+                self.draft_head = self.feature_head or MtpHead(self, self.concurrency, self.width, trees=self.trees)
+                widths = sorted({int(w) for w in str(options["widths"]).split(",") if w.strip()} | {self.width})
+                drafting = dict(drafter=self.drafter, head=self.draft_head, widths=widths,
+                                width_policy=width_policy(options["width_policy"]))
+            self.rounds = Rounds(self, self.sampler, rows=self.concurrency, widest=self.width, device=self.device,
+                                 pools=pools, parts=parts, uses=uses, stops=STOPS, logprobs=TOP,
+                                 vocabulary=self.vocabulary, sampled=True, continuation=CONTINUATION, **drafting)
+
+        # -- captured prompt chunks ----------------------------------------------------------------------------------------
+        self.prompts, self.prompts_refused, self.chunk_rows = None, None, False
+        # An MTP layer over residual streams reads the streams of a prompt's rows: a captured chunk returns them beside
+        # the head rows ([streams | head rows]) and the step splits them.
+        self.chunk_streams = bool(self.mtp and self.feature_head is None and self.residual.width != self.hidden)
+        buckets = [int(b) for b in str(options["prompt_buckets"]).split(",") if b.strip()]
+        eager = sorted({type(block).__name__ for layer in self.decoder for block in (layer.mixer, *layer.before)
+                        if not getattr(block, "captures_prompts", True)})
+        if buckets and eager:
+            # A captured chunk's forward reads the batch's device tensors alone and gives the head's rows: a block
+            # that plans a chunk on the host (its sequence's page table) keeps every chunk eager.
+            self.prompts_refused = f"prompt chunks run eager: {', '.join(eager)} plan a chunk on the host"
+        elif buckets:
+            from crit_plugins.prompt_graphs import PromptGraphs
+            # A drafter technique's head that reads the feature rows and positions alone has its prompt rows computed
+            # inside the chunk (draft_cache.py): no host work and no step memory between a replay and the next.
+            self.chunk_rows = (self.pools.get("mtp") is None and callable(getattr(self.feature_head, "keep", None))
+                               and not self.feature_head.next_token)
+            # The batch carries the ids before a chunk for the blocks that read token windows (its history).
+            self.prompts = PromptGraphs(self._prompt_forward, device=self.device, buckets=buckets, parts=parts,
+                                        uses=uses, history=max(self.window_tokens - 1, 0),
+                                        pools=[p for k, p in self.pools.items() if k not in self.draft_keys])
+            if not self.prompts.problems:
+                self.prompts.prepare()
+
+    # -- composing -----------------------------------------------------------------------------------------------------
+    def _tiers(self, context, options):
+        """The prompt cache's host and disk tiers the options ask (prompt_cache_host_share, prompt_cache_disk within
+        prompt_cache_disk_gib), keyed by Core's engine fingerprint (LoadContext.fingerprint, asked at the tiers' first
+        use) and weighing a restore against the prefill the spans predict, or None: where the options ask none, and off
+        with the reason in the facts where a pool cannot give its rows (a sliding window's ring), the load has no
+        fingerprint or the device is no CUDA device (its pools are host memory already: only a disk tier asked runs
+        there). The host tier is on by default (a share of 0.1); an explicit 0 turns it off."""
+        if not _tiers_asked(options):
+            return None
+        share, folder = float(options.get("prompt_cache_host_share") or 0.0), str(options.get("prompt_cache_disk") or "")
+        if share > 0 and getattr(self.device, "type", None) != "cuda":
+            share = 0.0
+            if not folder:
+                self.tiers_reason = (f"the host tier copies a CUDA device's rows into pinned host memory: on "
+                                     f"{self.device} the pools are host memory already")
+                return None
+        fingerprint = getattr(context, "fingerprint", None)
+        ring = [k for k in self.kv_keys if getattr(self.pools[k], "sliding", 0)]
+        if not callable(fingerprint):
+            self.tiers_reason = "the load gives no engine fingerprint to key copies by"
+        elif ring:
+            self.tiers_reason = f"a sliding window's ring holds no prefix to copy: {', '.join(map(str, ring))}"
+        if self.tiers_reason:
+            return None
+        from crit_plugins.prompt_tiers import PromptTiers
+        disk = None
+        if folder:
+            import shutil
+            from ..checkpoint_storage.raw_files import RawStore
+            gib = float(options.get("prompt_cache_disk_gib") or 0.0)
+            from pathlib import Path
+            Path(folder).mkdir(parents=True, exist_ok=True)
+            budget = int(gib * (1 << 30)) if gib > 0 else shutil.disk_usage(folder).free // 2   # half the free space
+            disk = RawStore(folder, max(budget, 1 << 20))
+        prefill = getattr(self.spans, "prefill_seconds", None)
+        return PromptTiers.sized(share, disk, fingerprint, prefill=prefill)
+
+    def _free(self):
+        """The bytes the engine's device has free for a plan: the card's, or on the CPU the host's available memory."""
+        return free_device_bytes(self.device) if self.device.type == "cuda" else _host_available()
+
+    def _slots_needed(self):
+        """The slots the layout's blocks call, refused here (naming the slot) when the selection leaves one empty."""
+        missing = []
+        if "linear_attention" in self.kinds and self.recurrence is None:
+            missing.append("recurrence (the gated-delta layers)")
+        if self.routed and (self.router is None or self.experts is None):
+            missing.append("router and experts (the routed MLPs)")
+        if missing:
+            raise ValueError("model-template: the selection leaves " + " and ".join(missing) + " empty")
+
+    def state_shape(self):
+        """(heads, keys, values, convolution channels, convolution kernel, key heads) of the recurrence's state pool:
+        the linear-attention block's own (its class's state_shape(model): Mamba-2's from its config keys), else the
+        config's linear_* sizes (a gated delta net)."""
+        found = next((cls.state_shape for spec in (self.layout.get("mixers") or {}).values()
+                      for cls in [self.blocks.get(spec.get("block"))] if callable(getattr(cls, "state_shape", None))),
+                     None)
+        if found is not None:
+            return tuple(int(v) for v in found(self))
+        lin = self.config.linear
+        conv = 2 * lin.num_key_heads * lin.key_head_dim + lin.num_value_heads * lin.value_head_dim
+        return (lin.num_value_heads, lin.key_head_dim, lin.value_head_dim, conv, lin.conv_kernel_dim,
+                lin.num_key_heads)
+
+    def rope_for(self, layer, head_dim):
+        """The rotary table of a layer's attention: its layer type's where the config keys its rope by layer type
+        (each type its own base, type and rotated share, at heads of `head_dim`), else the model's."""
+        kind = self.types[layer] if layer < len(self.types) else None
+        rope = next((entry.rope for entry in self.config.rope_by_layer_type if entry.layer_type == kind), None)
+        if rope is None:
+            return self.rope_of(head_dim)
+        found = self._ropes.get((kind, head_dim))
+        if found is None:
+            found = self._ropes[(kind, head_dim)] = Rope(self.config, head_dim, self.device, rope)
+        return found
+
+    def rope_of(self, dim):
+        """The config's rotary table for heads of `dim` rotated values (the model's own where that is its head)."""
+        if 2 * self.rope.freqs.numel() == dim or self.head_dim == dim:
+            return self.rope
+        found = self._ropes.get(dim)
+        if found is None:
+            found = self._ropes[dim] = Rope(self.config, dim, self.device)
+        return found
+
+    def kernel(self, name):
+        """crit's kernel `name` for a block, built for this machine, or None (the block then runs its torch form):
+        the model plugin's plugin.json declares it, else the models core's (the kernels its techniques load)."""
+        if self.device.type != "cuda":
+            return None
+        from crit_plugins.kernels import load_kernel
+        from crit_plugins.manifest import PluginError
+        from .blocks import core_folder
+        for folder in (self.folder, core_folder()):
+            if folder is None:
+                continue
+            try:
+                return load_kernel(name, folder=folder)
+            except (PluginError, FileNotFoundError):   # not declared there: the next folder's declaration
+                continue
+            except Exception:     # a kernel that cannot load here: the torch form
+                return None
+        return None
+
+    def _mixer(self, layer, p):
+        spec = self._layer_spec(layer)
+        return self._block(spec["block"])(self, layer, p + spec.get("prefix", ""), spec)
+
+    def _ffn(self, layer, p, routed=None):
+        spec = dict(self.layout.get("ffn") or {"block": "auto"})
+        name = spec.get("block", "auto")
+        if name == "auto":   # the layout's block for a routed layer (moe) and for a dense one (swiglu)
+            name = (spec.get("routed", "moe") if (layer in self.routed if routed is None else routed)
+                    else spec.get("dense", "swiglu"))
+        made = self._block(name)
+        block = made(self, layer, p if getattr(made, "at_layer", False) else p + spec.get("prefix", "mlp."), spec)
+        if callable(getattr(block, "load_experts", None)):   # a block of routed experts (moe's)
+            loaded = self.__dict__.setdefault("_experts_loaded", set())   # a looped layer's experts: once
+            if block.slot not in loaded and not (self.offload and getattr(self.experts, "complete", False)):
+                block.load_experts()
+            loaded.add(block.slot)
+        return block
+
+    def _check_router(self):
+        if self.router is None or not self.routed:
+            return
+        routing = getattr(self.router, "routing", None)
+        if routing is None:
+            return
+        rule = next((getattr(cls, "router_rule", None) for cls in self.blocks.values()
+                     if callable(getattr(cls, "router_rule", None))), None)
+        if rule is None:
+            return
+        wanted = rule(self.config.moe, self.layout.get("defaults"))
+        found = {k: getattr(routing, k) for k in wanted if hasattr(routing, k)}
+        wrong = {k: v for k, v in wanted.items() if k in found and found[k] != v}
+        if wrong:
+            raise ValueError("model-template: the checkpoint routes its experts by " + ", ".join(
+                f"{k}={v}" for k, v in wanted.items()) + "; set the router plugin's options to it (it has " + ", ".join(
+                f"{k}={found[k]}" for k in wrong) + ")")
+
+    def _draft_ffn_at(self):
+        """The draft layer's prefix of its FFN's sublayer: its decoder layer's own (layers.0.), or the later sublayer
+        the layout's draft ffn_at names (a draft layer of an attention sublayer, then an experts sublayer)."""
+        return self.draft_prefix + ((self.layout.get("draft") or {}).get("ffn_at") or "layers.0.")
+
+    def _draft_experts(self):
+        """The draft layer's routed experts' prefix (no trailing dot)."""
+        ffn = dict(self.layout.get("ffn") or {})
+        return f"{self._draft_ffn_at()}{ffn.get('prefix', 'mlp.')}{ffn.get('experts', 'experts.')}".rstrip(".")
+
+    def _draft_moe(self):
+        if self.draft_prefix is None:
+            return False
+        ffn = dict(self.layout.get("ffn") or {})
+        return f"{self._draft_ffn_at()}{ffn.get('prefix', 'mlp.')}gate.weight" in self.ck
+
+    def _draft_layer(self, p, encode):
+        """The checkpoint's MTP layer: the residual's input from the next token's embedding and the target's feature
+        (residual.py), one full-attention decoder layer of the model's own blocks in its own KV pool (layer id
+        `layers`), the residual's own end."""
+        layer = self.layers
+        lp = p + "layers.0."
+        spec = self._spec("full_attention")
+        mixer = self._block(spec["block"])(self, layer, lp + spec.get("prefix", ""),
+                                           {**spec, "window": 0, "pool": "mtp"})
+        ffn = self._ffn(layer, self._draft_ffn_at(), routed=self._draft_moe())
+        return {"res": self.residual.draft(p, encode), "layer": Layer("full_attention", mixer, ffn, None)}
+
+    def _stored_rows(self, name):
+        """Whether `name` is a table of a GGUF block format the embeddings plugin decodes on lookup (embeddings:gguf):
+        then the table is kept as the file stores its rows, never decoded whole."""
+        return (getattr(self.ck.headers[name], "stored", False)
+                and "embeddings:gguf" in self.parts.facts("embeddings"))
+
+    def _embed_in_place(self, name):
+        """Whether the token embeddings can be read where the checkpoint stores them (an embeddings plugin with
+        embeddings:host reads rows from the checkpoint's file): BF16 rows, or a GGUF's stored rows the plugin decodes
+        (embeddings:gguf), at a known place of a file."""
+        info = self.ck.headers[name]
+        rows = info.dtype == "BF16" and not getattr(info, "stored", False) or self._stored_rows(name)
+        return (rows and hasattr(info, "data_begin") and len(info.shape) == 2
+                and "embeddings:host" in self.parts.facts("embeddings"))
+
+    def _table_bytes(self, names, nbytes):
+        """The plan's bytes of a lookup table (its row tensors `names`, stored in `nbytes`): what the embeddings plugin
+        holds it in (its held_bytes: lookup-table-rows' `rows` option, BF16 by default), else as stored."""
+        held = getattr(self.parts["embeddings"], "held_bytes", None)
+        if held is None or not names:
+            return nbytes
+        info = self.ck.headers[names[0]]
+        if len(info.shape) != 2:
+            return nbytes
+        stored = "gguf" if getattr(info, "stored", False) else info.dtype
+        return held(stored, sum(int(self.ck.shape(n)[0]) for n in names), int(info.shape[1]), nbytes)
+
+    def _place_groups(self, tensors, free):
+        """Where each planned group lives: the placement plugin's plan, with every lookup table (a `tables.` group)
+        where the embeddings plugin's `place` option puts them when it names a place (device, host or files): a table
+        on the device is planned as a device group whatever the placement's off_device; one off it is left out of the
+        device's plan, and in host memory must fit what the host has available."""
+        place = getattr(self.parts["embeddings"], "place", "auto") or "auto"
+        if place == "auto":
+            return self.parts["placement"].plan(tensors, {"device": free, "host": _host_available()})
+        if place not in ("device", "host", "files"):
+            raise ValueError(f"model-template: the embeddings plugin places tables on the device, host or files, not "
+                             f"{place!r}")
+        tables = {name: tensors.pop(name) for name in [n for n in tensors if n.startswith("tables.")]}
+        if place == "device":   # a name no off_device prefix matches, so the plan keeps it on the device
+            tensors.update({"device-" + name: nbytes for name, nbytes in tables.items()})
+        elif place == "host" and sum(tables.values()) > _host_available():
+            raise MemoryError(f"model-template: the lookup tables need {sum(tables.values()) / 2**30:.2f} GiB of host "
+                              f"memory (the embeddings plugin's place host), {_host_available() / 2**30:.2f} GiB is "
+                              "available")
+        placed = self.parts["placement"].plan(tensors, {"device": free, "host": _host_available()})
+        if place == "device":
+            for name in tables:
+                placed[name] = placed.pop("device-" + name)
+        else:
+            placed.update(dict.fromkeys(tables, place))
+        return placed
+
+    def lookup_table(self, plan, names, width, dtype, format=None, scales=(), scale=1.0):
+        """A lookup table (token embeddings, a block's hashed n-gram rows) through the embeddings slot, where the plan
+        put `plan`: on the device (store), in host memory (open, resident) or read in place from the checkpoint's
+        files (open). names: its row tensors in row order, as stored; scales: an NVFP4 table's scale tensors beside
+        them; dtype: a 16 or 32-bit table's stored dtype, else the dtype its rows decode to. How the table is held
+        (BF16, as stored, re-encoded) is the embeddings plugin's `rows` option, not the model's."""
+        torch, ck = self.torch, self.ck
+        gguf = format is not None and format.startswith("gguf:")
+        if gguf and "embeddings:gguf" not in self.parts.facts("embeddings"):
+            raise ValueError(f"model-template: {names[0]} is stored {format[5:]} (a GGUF block format), and the "
+                             "embeddings plugin does not provide embeddings:gguf (lookup-table-rows decodes them)")
+        place = self.placed.get(plan, "device")
+        kind = {} if format is None else {"format": format, "scale": scale}
+        if place == "device":
+            def joined(tensors):
+                if gguf:
+                    return torch.cat([torch.from_numpy(ck.rows(n)) for n in tensors]).to(self.device)
+                return torch.cat([ck.get(n, self.device) for n in tensors])
+            if format is not None:
+                kind["dtype"] = dtype
+            if scales:
+                kind["scales"] = joined(scales)
+            return self._bf16_rows(self.embeddings.store(joined(names), **kind))
+        if "embeddings:host" not in self.parts.facts("embeddings"):
+            raise ValueError(f"model-template: the table {names[0]} lies off the device, and the embeddings plugin "
+                             "does not provide embeddings:host (lookup-table-rows reads a table where the checkpoint "
+                             "stores it)")
+
+        def files(tensors):
+            return {"paths": [str(ck.headers[n].shard) for n in tensors],
+                    "offsets": [int(ck.headers[n].data_begin) for n in tensors],
+                    "rows": [int(ck.shape(n)[0]) for n in tensors]}
+        if scales:
+            kind["scales"] = files(scales)
+        return self._bf16_rows(self.embeddings.open(files(names), width, dtype, self.device, resident=place == "host",
+                                                    **kind))
+
+    def _bf16_rows(self, table):
+        """A table whose lookups give rows of another dtype than BF16 (the rows option stored on an F32 or F16 table:
+        its bytes kept as stored) gives them rounded to BF16, the dtype every block computes with (the Table's cast)."""
+        if getattr(table, "format", True) is None and getattr(table, "dtype", None) not in (None, self.torch.bfloat16):
+            table.cast = self.torch.bfloat16
+        return table
+
+    def gguf_table(self, names, width, plan):
+        """A table of GGUF stored rows (one block format: `names` its parts, their rows in order) through the
+        embeddings slot, which decodes the rows a lookup reads (embeddings:gguf): lookup_table's."""
+        fmt = "gguf:" + self.ck.headers[names[0]].dtype
+        return self.lookup_table(plan, names, width, self.torch.bfloat16, format=fmt)
+
+    def _held_bytes(self, tensors, head_name, tied, experts):
+        """The plan's bytes of each target matrix stored in 16 bits as the projections slot holds it (its held_bytes:
+        quality mode speed's FP8 trunk and head, the roles it keeps, its row padding and the shapes it keeps as
+        stored) instead of its stored bytes, and the head's own device copy where the head is the embedding table
+        (tied): loaded through the slot, it is a matrix of its own beside the table, on the device or off it. A slot
+        without held_bytes holds every matrix as stored. The plan does not know a trunk matrix's role before its block
+        loads it, so each is priced as held_bytes prices a role it does not know; the routed experts are the experts
+        slot's and a draft layer's matrices a drafter's (stored bytes)."""
+        held = getattr(self.parts["projections"], "held_bytes", None)
+        ck, draft = self.ck, (self.draft_prefix,) if self.mtp else ()
+
+        def sixteen(base):   # a matrix stored in 16 bits under its .weight name, as the slot's load takes it (BF16)
+            return self.matrices.has(base) and self.matrices.format(base) == "bf16" and base + ".weight" in ck                 and len(ck.shape(base + ".weight")) == 2
+
+        def bytes_of(base, role, rows=None):
+            stored_rows, columns = ck.shape(base + ".weight")
+            rows = stored_rows if rows is None else min(rows, stored_rows)
+            return held("bf16", rows, columns, rows * columns * 2, role)
+        if held is not None:
+            for name in list(tensors):
+                base = name[:-len(".weight")] if name.endswith(".weight") else None
+                if base is not None and base != head_name and not base.startswith(experts + draft) and sixteen(base):
+                    tensors[name] = bytes_of(base, None)
+        if not sixteen(head_name):   # a quantized head is held as stored: a tied one its stored tensors once more
+            if tied:
+                tensors["head"] = sum(ck.nbytes(n) for n in ck.names() if n.startswith(head_name + "."))
+            return
+        head = bytes_of(head_name, "head", self.head_rows) if held is not None else self.head_rows *             ck.shape(head_name + ".weight")[1] * 2
+        if tied:
+            tensors["head"] = head
+        elif head_name + ".weight" in tensors:
+            tensors[head_name + ".weight"] = head
+
+    def _embedding(self, name):
+        """The token embeddings through the embeddings slot: on the device where the plan put them, else read in
+        place from the checkpoint's file (embeddings:host), as a lookup table the plan put off the device is. A GGUF's
+        quantized embeddings stay its stored rows, decoded a lookup (embeddings:gguf)."""
+        torch, ck = self.torch, self.ck
+        if self._stored_rows(name):
+            return self.gguf_table([name], int(ck.shape(name)[1]), self.embed_plan)
+        dtype = {"BF16": torch.bfloat16, "F16": torch.float16, "F32": torch.float32}.get(ck.headers[name].dtype)
+        if dtype is None or self.placed.get(self.embed_plan, "device") == "device" and \
+                not hasattr(self.embeddings, "held_bytes"):
+            # rows the slot cannot hold as stored (a quantized embedding read as BF16 values), or a plugin without
+            # the rows option: BF16 on the device, as every model computes with them
+            rows = ck.get(name, self.device).to(torch.bfloat16)
+            found = self.embeddings.store(rows)
+            del rows
+            return found
+        return self.lookup_table(self.embed_plan, [name], int(ck.shape(name)[1]), dtype)
+
+    def _draft_bytes(self, tied, embed_name):
+        """The bytes one draft step reads: the draft layer's tensors (its routed experts at the share a token routes
+        to) and the head it predicts through."""
+        moe = self.config.moe
+        share = (moe.experts_per_token / moe.experts) if moe else 1.0
+        experts = self._draft_experts()
+        total = sum(self.ck.nbytes(n) * (share if n.startswith(experts) else 1.0)
+                    for n in self.ck.names() if n.startswith(self.draft_prefix))
+        head = self.ck.nbytes(self.head_base + ".weight" if not tied else embed_name)
+        if self.options["draft_head"] == "nvfp4":
+            head //= 4
+        elif self.options["draft_head"] == "fp8":
+            head //= 2
+        return int(total + head)
+
+    def _head_slices(self, count, encode, base):
+        """The head as `count` row slices re-encoded to `encode` (draft-only matrices)."""
+        fmt, tensors = self.matrices.stored(base)
+        rows = tensors["weight"].shape[0]
+        step = -(-rows // count)
+        step = -(-step // 128) * 128
+        found = []
+        for first in range(0, rows, step):
+            part = {k: (v[first:first + step] if getattr(v, "dim", lambda: 0)() and v.shape[0] == rows else v)
+                    for k, v in tensors.items()}
+            found.append(self.proj.load(part, fmt, role="draft_head", encode=encode))
+            self.torch.cuda.empty_cache()
+        del tensors
+        return found
+
+    # -- passes ----------------------------------------------------------------------------------------------------------
+    def _passes(self, options):
+        """(whether prompt spans run layer by layer, why): the option `passes`, auto where the experts plugin says a
+        prompt chunk brings its layers' experts to the device (stages_prompts())."""
+        asked = options["passes"]
+        if asked not in ("auto", "on", "off"):
+            raise ValueError(f"model-template: passes is auto, on or off, not {asked!r}")
+        if asked == "off":
+            return False, "off (the option passes)"
+        if asked == "on":
+            return True, "on (the option passes)"
+        stages = getattr(self.experts, "stages_prompts", None)
+        if callable(stages) and stages():
+            return True, ("the experts plugin brings a prompt chunk's experts to the device: a span's chunks run "
+                          "layer by layer, so each layer's cross the link once a span")
+        return False, "nothing brings weights to the device for a prompt chunk"
+
+    def _pass_counts(self, first, limit):
+        """The chunks a pass would hold from position `first`: the spans up to `limit` or the pass's tokens, each a
+        prompt row to every pool whatever its length (its phase, PREFILL: the state pools commit a prompt chunk by its
+        phase, never by its size); [] where no pass pays: a single chunk whose routes are fewer than a layer's experts
+        runs as any chunk does."""
+        if not self.passes:
+            return []
+        at, counts = first, []
+        while at < limit:
+            rows = min(self.spans.rows(at), limit - at)
+            if counts and at + rows - first > self.pass_tokens:
+                break
+            counts.append(rows)
+            at += rows
+        moe = self.config.moe if self.routed else None
+        staged = moe is not None and counts and counts[0] * moe.experts_per_token >= moe.experts
+        return counts if len(counts) > 1 or staged or (counts and self.options["passes"] == "on") else []
+
+    def _passing(self, row):
+        """Whether the row's prompt work is a pass's: one under way, or one that starts at its frontier here and
+        runs to the place the prompt cache marks next, or the prompt's end."""
+        s = row.session
+        if row.prefill_complete or not self.passes:
+            return False
+        if s.passing is None:
+            counts = self._pass_counts(s.done, self._stop(s, len(s.prompt)))
+            if not counts:
+                return False
+            if s.resume is not None:   # as a prompt chunk after a resumed prefix: the MTP pool's row there is owed
+                if self.pools.get("mtp") is not None and s.mtp_done < s.done:
+                    self._mtp_prompt([(s, s.mtp_done, 1, 0)], s.resume[None])
+                    s.mtp_done = s.done
+                s.resume = None
+            s.passing = Pass(self, s.handle, s.prompt, s.done, counts)
+            self.passed["open"] += 1
+        return True
+
+    def _pass_step(self, row, deadline):
+        """A step of the row's pass: chunks through layers until `deadline`. Until the pass ends the step consumes
+        nothing and reports the span (Core's prefill passes); the step that ends it consumes the span, and where
+        the span ends the prompt, emits its first token."""
+        s, made = row.session, row.session.passing
+        mtp = self.pools.get("mtp")
+
+        def finish(chunk, h, feature):
+            if mtp is not None:   # the draft layer's keys of the chunk's positions, from the target's feature there
+                count = min(chunk.first + chunk.count, len(s.prompt) - 1) - chunk.first
+                if count > 0:
+                    self._mtp_prompt([(s, chunk.first, count, 0)], feature)
+            if chunk.index + 1 == len(made.chunks):
+                made.ended = (h[-1:].clone(), feature[-1].clone())
+        reused, s.reused = s.reused, 0
+        s.produced, s.graphed, s.settled = [], False, False
+        if not made.done:
+            made.run(deadline, finish)
+        # Core counts a pass's tokens past a step's grant only once a step reported the pass.
+        if not made.done or (made.tokens > row.prefill_tokens and not made.reported):
+            made.reported = True
+            s.phase, s.rows = PASS, 0
+            return StepResult(reused, [], False, reused, pass_tokens=made.tokens)
+        s.passing = None
+        s.phase, s.rows, s.settled = PREFILL, made.tokens, True
+        head, feature = made.ended
+        if self.cache is not None and mtp is not None:
+            s.tail = feature
+        self._passed(made)
+        ends = s.done + made.tokens == len(s.prompt)
+        logprobs = None
+        if ends:
+            (token, logprobs), = self._emit([(s, row.allowed)], self._logits_rows(head))
+            s.produced = [token]
+            if self.draft_head is not None:
+                s.last_hidden = feature.clone()   # the seed's feature: the prompt's last row
+            self.step_plan.release(self.device)   # a prompt ended: its temporaries leave room
+        return StepResult(made.tokens + reused, s.produced, ends, reused, 0, logprobs)
+
+    def _passed(self, made, ended=True, stepped=True):
+        """A pass ended, or was dropped: the telemetry's counts. stepped: it ran in Core's steps (a score's pass
+        runs in one call), so its longest step and its longest chunk through a layer are steps' times."""
+        counted = self.passed
+        counted["open"] -= 1
+        counted["passes" if ended else "dropped"] += 1
+        if stepped and made.step_seconds > counted.get("slowest_step_seconds", 0.0):
+            counted["slowest_step_seconds"] = round(made.step_seconds, 4)
+            counted["slowest_unit"] = list(made.slowest)   # seconds, layer, chunk
+        if ended:
+            counted["tokens"] += made.tokens
+            counted["steps"] += made.steps
+            counted["chunks"] += len(made.chunks)
+
+    # -- spans -----------------------------------------------------------------------------------------------------------
+    def _spans(self, options):
+        # 0: every span the prefill chunk, untimed; CORE (the default) or a bound: Core's Steps.seconds
+        seconds = 0.0 if float(options["span_seconds"]) == 0 else self.step_plan.seconds(options["span_seconds"])
+        if seconds <= 0 or not self.device.type == "cuda" or self.chunk <= QUANTUM:   # no shorter span to choose
+            return self._budget(self.chunk)
+        torch = self.torch
+        key = {"device": torch.cuda.get_device_name(self.device), "layers": self.layers, "hidden": self.hidden,
+               "kinds": sorted(set(self.kinds)), "chunk": self.chunk, "context": self.context,
+               "vocabulary": self.vocabulary, "kv": self.kv_dtype,
+               "plugins": {slot: self.parts.plugin(slot) for slot in self.parts.slots()}}
+        room = None
+        if not self.offload:   # an experts plugin that gives memory back has the device make a step's room
+            # The device keeps the run's headroom (crit_plugins.memory's, which Core's loader sets): a span's peak
+            # leaves it free.
+            memory = getattr(getattr(self.parts, "context", None), "memory", None)
+            if memory is None:
+                from crit_plugins.memory import of
+                memory = of(self.device)
+            room = max(0, free_device_bytes() - int(memory.headroom))
+        deepest = max(0, (self.kv_tokens - self.width - 1 - self.chunk) // QUANTUM * QUANTUM)
+        # Core's prompt-step budget, calibrated by Core from the three steps the model times (Steps.calibrated): Core
+        # times every prompt step and the spans follow what such steps take as the engine serves, unless a chunk's
+        # boundaries change its rows' bits (prompt rows below row-exact), where they stay the calibration's.
+        from crit_plugins.kernels import asks
+        return self._plan().calibrated("model-template", self.chunk, key=key, measure=self._measure_spans,
+                                       seconds=seconds, room=room, deepest=deepest,
+                                       units=len(self.decoder) if self.passes else 1,
+                                       adaptive=asks("prompt") not in (None, "repeatable"))
+
+    def _plan(self):
+        """Core's step plan for this engine (LoadContext.steps), or Core's defaults where no Core context made it (a
+        test, a bench)."""
+        return self.step_plan
+
+    def _budget(self, chunk, **options):
+        """Core's prompt-step budget for this engine (LoadContext.steps), or one of the plugin's own where no Core
+        context made it (a test, a bench)."""
+        steps = getattr(getattr(self.parts, "context", None), "steps", None)
+        return steps.budget(chunk, **options) if steps is not None else StepBudget(chunk, **options)
+
+    def _measure_spans(self):
+        """Three prompt steps on a sequence of its own: a short and a full chunk at position 0, a full chunk at the
+        deepest position served (its earlier KV positions written with zeros); each run twice as Core's measured step
+        (crit_plugins.memory: the step pool, so Core's arena holds it), the second timed and its peak what its
+        temporaries took from Core's allocator."""
+        import time
+        torch = self.torch
+        memory = getattr(self.parts.context, "memory", None) if hasattr(self.parts, "context") else None
+        if memory is None:
+            from crit_plugins.memory import of
+            memory = of(self.device)
+        short = max(QUANTUM, (self.chunk // 4) // QUANTUM * QUANTUM)
+        deep = max(0, (self.kv_tokens - self.width - 1 - self.chunk) // QUANTUM * QUANTUM)
+        g = torch.Generator().manual_seed(0)
+        timings, peaks = [], {}
+        for number, (rows, position) in enumerate([(short, 0), (self.chunk, 0), (self.chunk, deep)]):
+            sequence = ("model-template calibration", number)
+            self._open(sequence)
+            try:
+                for key in self.kv_keys:
+                    pool = self.pools[key]
+                    # a sliding pool holds a ring: only its window's positions, a span at a time
+                    window = key[1] if isinstance(key, tuple) else 0
+                    step = self.chunk if window else FILL
+                    for first in range(max(0, position - window - self.chunk) if window else 0, position, step):
+                        count = min(step, position - first)
+                        batch = StepBatch.build([(sequence, first, count, PREFILL)], self.device)
+                        zeros = torch.zeros(count, pool.kv_heads, pool.head_dim, dtype=torch.bfloat16,
+                                            device=self.device)
+                        values = torch.zeros(count, pool.kv_heads, pool.value_dim, dtype=torch.bfloat16,
+                                             device=self.device) if pool.value_dim else None
+                        slots = pool.reserve(batch)
+                        for layer in pool.layers:
+                            pool.write(layer, slots, zeros, values)
+                        pool.keep(sequence, first + count)
+                ids = torch.randint(3, self.vocabulary, (rows,), generator=g).to(self.device)
+                batch = StepBatch.build([(sequence, position, rows, PREFILL)], self.device)
+                timed = {}
+
+                def chunk():
+                    started = time.perf_counter()
+                    try:
+                        h = self._hidden(ids, batch, windows=self._windows([([], ids.tolist())]))
+                        self._logits_rows(h[-1:])
+                        del h
+                    finally:   # the experts' step ends however the chunk did: a chunk that ran out runs again
+                        if self.offload:
+                            self.experts.end_step(False)
+                    torch.cuda.synchronize(self.device)
+                    timed["seconds"] = time.perf_counter() - started
+                for run in range(2):
+                    torch.cuda.synchronize(self.device)
+                    # Core's measured step: its temporaries come from the step pool and count as a prompt step's,
+                    # so the step arena holds the deepest chunk (no warm request reaches that position); where an
+                    # expert cache opened before it left no room, Core's givers make it and the chunk runs again
+                    step = memory.measure(chunk, "prompt")
+                    seconds, peak = timed["seconds"], step.took
+                timings.append([rows, position, seconds])
+                peaks[rows] = max(peaks.get(rows, 0), peak)
+            finally:
+                self._close(sequence)
+        self.step_plan.release(self.device)
+        return {"timings": timings, "peaks": [[r, b] for r, b in sorted(peaks.items())]}
+
+    # -- Core's settings -------------------------------------------------------------------------------------------------
+    def info(self):
+        found = {"implementation": f"model-template {self.layout.get('name', '')} decoder (crit device plugins)",
+                 "vocabulary": self.vocabulary, "context": self.context, "prefill_chunk": self.chunk,
+                 "prefill_work_quantum": self.chunk, "max_concurrency": self.concurrency,
+                 "max_pending": self.pending_max, "max_batch_tokens": self.chunk + self.concurrency * (self.width + 1),
+                 "max_row_tokens": self.width + 1, "decode_token_work": self.width + 1, "stop_tokens": self.stops,
+                 "sampling": dict.fromkeys(CORE_SAMPLING, True), "token_logprobs": True, "max_top_logprobs": TOP,
+                 "scoring": True, "query_scoring": True, "score_paths": ["prefill"], "replay": True,
+                 "speculative": self.mtp or self.draft_block is not None,
+                 "plain": self.mtp or self.draft_block is not None,
+                 "decode_via_prompt": True, "step_contract": CONTRACT,
+                 **({"prompt_cache": True} if self.cache is not None else {})}
+        if self.rounds is not None and self.rounds.counter_names:   # what the round's parts count (an expert cache)
+            found["round_counters"] = list(self.rounds.counter_names)
+        found["step_bytes"] = self.step_bytes()   # Core's step arena: the most one step takes
+        if self.passes:   # Core's prefill passes: a pass runs a chunk through a layer a step at least
+            found.update(prefill_pass_tokens=self.pass_tokens,
+                         prefill_pass_steps=self.layers * (self.pass_tokens // QUANTUM + 2))
+        # A sparse attention selects its blocks once a row's blocks pass the budget: Core serves a prompt past it at
+        # load (two whole chunks past, so a chunk of rows that all select runs), and its kernels compile there.
+        budgets = [layer.mixer.top * layer.mixer.block for layer in self.decoder if getattr(layer.mixer, "sparse", False)]
+        if budgets:
+            found["warm_prompts"] = [max(budgets) + 2 * self.chunk + 37]
+        if self.mtp or self.draft_block is not None:
+            # The widest width a round drafts (an engine fact: crit-eval prices a drafting engine's batched round, its
+            # concurrency ceilings among them, at it; without it those ceilings are left unpriced)
+            found["draft_width"] = self.width
+            found["draft_bytes_per_step"] = self.draft_bytes
+            found["drafter_kind"] = "checkpoint MTP layer" if self.mtp else self.draft_block.name
+            if self.draft_companion is not None:   # a companion drafter's folder (companion.py)
+                found["draft_folder"] = str(self.draft_companion.folder)
+            if self.rounds is not None:
+                found.update(self.rounds.width_facts())
+        return found
+
+    def facts(self):
+        return {"kv_pages": self.kv_dtype, "kv_pool_tokens": self.kv_tokens,
+                "state_sequences": self.sequences if self.states is not None else 0, "spans": self.spans.facts(),
+                "passes": {"on": self.passes, "reason": self.passes_reason,
+                           **({"tokens": self.pass_tokens, "state_bytes_per_token": residual.carry(self, 2)}
+                              if self.passes else {})},
+                "mtp": {"width": self.width, "kv": self.options["mtp_kv"], "encode": self.options["mtp_encode"],
+                        "draft_head": self.options["draft_head"],
+                        **({"experts": self.draft_experts} if getattr(self, "draft_experts", None) else {})}
+                if self.mtp else None,
+                "rounds": None if self.rounds is None else {"rows": self.rounds.rows, "problems": self.rounds.problems},
+                # the engine's info states prompt_cache (a boolean), which a plugin's fact of that name would not
+                # reach past: the cache's entries and its tiers under keys of their own
+                "prompt_cache_entries": self.kept,
+                "prompt_tiers": {"on": self.cache is not None and self.cache.tiers is not None,
+                                 "reason": self.tiers_reason},
+                "prompt_graphs": ({"buckets": sorted(self.prompts.graphs), "problems": self.prompts.problems}
+                                  if self.prompts is not None else
+                                  {"buckets": [], "problems": [self.prompts_refused]} if self.prompts_refused else None),
+                "block_selection": next((("sparse-indexer" if layer.mixer.kernel is not None else "torch")
+                                         for layer in self.decoder if getattr(layer.mixer, "sparse", False)), None),
+                # the layer kinds whose mixer runs the layout's `otherwise` block, and why (Shape._spec)
+                "mixers_instead": dict(self.instead) or None,
+                # the heads' vocabulary shortlists (options head_vocab, draft_vocab), None for a full head
+                "vocab_shortlists": {k: v for k, v in (("head", self.shortlist_facts.get("head_vocab")),
+                                                       ("draft", self.shortlist_facts.get("draft_vocab"))) if v}
+                or None}
+
+    def exactness(self):
+        """The level of the arithmetic the model's own blocks do outside the slots (crit_plugins.exactness): for each
+        phase the lowest level a block of the target's layers states (its exactness(): latent attention's per-head
+        products, relative attention's bias, an indexer's scores, a transformers module, block attention's gates),
+        None where none computes that phase's numbers itself (element-wise glue only: blocks.py). The slots' plugins
+        state their own; a draft layer's and a drafter's rows are drafts, which the target's verify rows decide."""
+        from crit_plugins.exactness import LEVELS, PHASES
+        found = dict.fromkeys(PHASES)
+        blocks = [self.residual] + [block for layer in self.decoder
+                                    for block in (layer.mixer, layer.ffn, *layer.before)]
+        for block in {id(b): b for b in blocks if b is not None}.values():
+            stated = getattr(block, "exactness", None)
+            for phase, level in (stated() if callable(stated) else {}).items():
+                if level is not None:
+                    found[phase] = level if found[phase] is None else min(found[phase], level, key=LEVELS.index)
+        return found
+
+    def telemetry(self):
+        found = self.rounds.telemetry() if self.rounds is not None else {}
+        if self.passes:
+            found = {**found, "prompt_passes": dict(self.passed)}
+        if self.prompts is not None:
+            found = {**found, "prompt_graphs": self.prompts.telemetry()}
+        if self.cache is not None:
+            found = {**found, **self.cache.telemetry()}
+        return found
+
+    def native_rounds(self, library):
+        if self.rounds is None:
+            return None
+        return self.rounds.native_rounds(library, [self.width] * self.rounds.rows, mode="sampled")
+
+    # -- the arithmetic --------------------------------------------------------------------------------------------------
+    def _norm(self, x, weight, residual=None, **quantize):
+        return self.norms.rms_norm(x, weight, self.eps, offset=self.norm_offset, residual=residual, **quantize)
+
+    def _reserve(self, batch, pools):
+        return {key: self.pools[key].reserve(batch) for key in pools}
+
+    def _windows(self, rows):
+        """Each token's window of ids ([tokens][window_tokens] int64, its own last, -1 before its sequence) for rows
+        of (the sequence's ids before the row, the row's ids), in batch order; None where no block reads windows."""
+        if not self.window_tokens:
+            return None
+        k, found = self.window_tokens - 1, []
+        for before, inputs in rows:
+            joined = [-1] * (k - min(k, len(before))) + list(before[len(before) - min(k, len(before)):]) + list(inputs)
+            found += [joined[i:i + k + 1] for i in range(len(inputs))]
+        return self.torch.tensor(found, dtype=self.torch.int64, device=self.device).view(len(found), k + 1)
+
+    def _hidden(self, ids, batch, feature=False, windows=None):
+        """The hidden rows of the batch's tokens the head reads; with feature, also what a draft layer reads of them
+        (the residual's: the same rows, or its streams). windows: _windows of the batch's rows (a round's come from
+        its token ring, a captured prompt chunk's from its batch's history). Each row's arithmetic follows its phase
+        (RowGroups.of)."""
+        x = self.embedded(ids)       # the embedding rows the residual starts from
+        if self.window_tokens and windows is None:
+            if getattr(batch, "prompt", False):
+                windows = batch.windows(self.window_tokens)
+            elif not batch.round or self.ring is None:
+                raise RuntimeError("model-template: a step of a model whose blocks read token windows gives them")
+            else:
+                windows = self.ring.windows(ids.view(batch.rows, -1),
+                                            self.window_tokens).reshape(-1, self.window_tokens)
+        ctx = Context(self, batch, self.rows.of(batch),
+                      self._reserve(batch, self.kv_keys), ids=ids, windows=windows)
+        h, found = residual.forward(self, self.decoder, x, ctx)
+        return (h, found) if feature else h
+
+    def layer_rows(self, ids):
+        """The residual's running row on entry to every layer application and the head's final-normed rows, for `ids`
+        as one fresh prompt through the prompt path, in prompt chunks of at most `chunk` tokens one after another (each
+        reading the earlier chunks' KV and recurrent states, as a prompt's chunks do): [(name, rows FP32
+        [tokens][hidden])], name "layer N" (N the application's index) and "final", the chunks' rows joined in order.
+        The layer localiser's tap (crit diff: each row against the reference's hidden state at the same place). A
+        residual that keeps no single row (several streams) gives none: ValueError."""
+        torch = self.torch
+        ids = list(ids)
+        taps = self.taps
+        sequence = ("rows", self.handles)
+        for key, pool in self.pools.items():
+            if key not in self.draft_keys:
+                pool.open(sequence)
+        self.taps = tuple(range(self.layers))
+        features = []
+        try:
+            for start in range(0, len(ids), self.chunk):
+                end = min(start + self.chunk, len(ids))
+                batch = StepBatch.build([(sequence, start, end - start, PREFILL)], self.device)
+                before = ids[max(0, start - self.window_tokens):start]
+                with torch.no_grad():
+                    _, feature = self._hidden(torch.tensor(ids[start:end], dtype=torch.int64, device=self.device),
+                                              batch, feature=True, windows=self._windows([(before, ids[start:end])]))
+                features.append(feature.float())
+                for states in self.state_pools:
+                    states.accept(sequence, end - start)
+                for pool in self.kv_pools:
+                    pool.keep(sequence, end)
+        finally:
+            self.taps = taps
+            for key, pool in self.pools.items():
+                if key not in self.draft_keys:
+                    pool.close(sequence)
+            self.step_plan.release(self.device)
+        feature = torch.cat(features) if len(features) > 1 else features[0]
+        width = self.hidden
+        names = [f"layer {i}" for i in range(self.layers)] + ["final"]
+        return [(name, feature[:, i * width:(i + 1) * width]) for i, name in enumerate(names)]
+
+    def layer_parts(self):
+        """Each layer application's parts as layer_rows() names them: [{layer, kind, mixer, ffn}], the block
+        classes the layer runs (its mixer and its FFN)."""
+        return [{"layer": i, "kind": layer.kind, "mixer": type(layer.mixer).__name__,
+                 "ffn": type(layer.ffn).__name__ if layer.ffn is not None else None}
+                for i, layer in enumerate(self.decoder)]
+
+    def embedded(self, ids):
+        """The embedding rows of ids, scaled where the family scales them (the layout's `embed_scale`: sqrt_hidden,
+        the square root of the hidden width at the rows' precision)."""
+        x = self.embed.lookup(ids)
+        if self.embed_scale is None:
+            return x
+        return (x.float() * self.embed_scale).to(x.dtype)
+
+    def _prompt_forward(self, batch):
+        """A captured prompt chunk's forward (crit_plugins.prompt_graphs): the final-normed hidden rows of the bucket,
+        the same prompt arithmetic as the eager path; with a drafter technique's head its feature rows (the tapped
+        rows, then the final-normed rows: the head reads their last hidden columns), which its prompt rows read, and
+        (chunk_rows) those rows of the bucket's positions too: (feature rows, the head's cache_rows)."""
+        if self.chunk_streams:
+            head_rows, streams = self._hidden(batch.tokens_t, batch, feature=True)
+            self.chunk_head_dtype = head_rows.dtype   # the split casts the head rows back (a widening: no change)
+            common = self.torch.promote_types(streams.dtype, head_rows.dtype)
+            return self.torch.cat((streams.to(common), head_rows.to(common)), dim=-1)
+        if self.feature_head is None:
+            return self._hidden(batch.tokens_t, batch)
+        feature = self._hidden(batch.tokens_t, batch, feature=True)[1]
+        if not self.chunk_rows:
+            return feature
+        return feature, self.feature_head.cache_rows(feature, batch.positions_t, prompt=True)
+
+    def _mtp_input(self, tokens, feature, ctx):
+        return self.residual.draft_input(self.mtp_layer["res"], self.embed.lookup(tokens), feature, ctx)
+
+    def _mtp(self, tokens, feature, batch):
+        """The MTP layer over a round batch (catch-up columns or a chain step) from the target's feature rows (or its
+        own, a chain's): (out, feature), the rows the draft head reads and the next step's feature."""
+        b = self.mtp_layer
+        ctx = Context(self, batch, self.rows.rows(tokens.shape[0]), self._reserve(batch, self.draft_keys))
+        x = self._mtp_input(tokens, feature, ctx)
+        return self.residual.draft_forward(b["res"], b["layer"], x, ctx)
+
+    def _mtp_prompt(self, rows, hidden):
+        """The MTP pool's keys and values of prompt positions (`rows`: (session, first position, count, first row of
+        `hidden`, the target's feature rows)), each from the token after it and the target's feature there: the
+        residual's input, the mixer's input rows and its k/v projections (no attention: a one-layer drafter's KV reads
+        nothing else)."""
+        torch = self.torch
+        packed, tokens, index = [], [], []
+        for s, first, count, at in rows:
+            packed.append((s.handle, first, count, PREFILL))
+            tokens += s.prompt[first + 1:first + 1 + count]
+            index += range(at, at + count)
+        batch = StepBatch.build(packed, self.device)
+        ctx = Context(self, batch, self.rows.of(batch), self._reserve(batch, self.draft_keys))
+        x = self._mtp_input(torch.tensor(tokens, dtype=torch.int64, device=self.device),
+                            hidden[torch.tensor(index, dtype=torch.int64, device=self.device)], ctx)
+        b = self.mtp_layer
+        b["layer"].mixer.write(self.residual.draft_keys(b["res"], x, ctx), ctx)
+
+    def _shortlists_asked(self, options, asked):
+        """{option: rows} of the shortlists the options ask (head_vocab, draft_vocab; 0 asks none). head_vocab drops
+        tokens the target could emit, so only an engine whose exactness setting is relaxed (both phases repeatable)
+        takes it; draft_vocab changes drafts alone, which the full head verifies, and needs a draft head."""
+        found = {k: int(options.get(k) or 0) for k in ("head_vocab", "draft_vocab") if int(options.get(k) or 0) > 0}
+        if "head_vocab" in found and (asked is None or any(level != "repeatable" for level in asked.values())):
+            raise ValueError(f"model-template: head_vocab {found['head_vocab']} scores a shortlist of the vocabulary "
+                             "with the target's head, so a token off it is never emitted: only an engine whose "
+                             "exactness setting is relaxed takes it (set exactness relaxed, or head_vocab 0); "
+                             "draft_vocab shortlists the draft head alone, which strict keeps")
+        if "draft_vocab" in found and not (self.mtp or self.draft_block is not None):
+            raise ValueError(f"model-template: draft_vocab {found['draft_vocab']} shortlists the draft head, and the "
+                             "engine has none (no MTP layer, no drafter technique): set draft_vocab 0")
+        return found
+
+    def _shortlists(self, context, head_name):
+        """(head shortlist, draft shortlist) as shortlist.Shortlist or None: the asked rows of the head gathered
+        once in its stored format and loaded through the projections slot, the head's role for the target's (its
+        encoding) and the draft head's (shared: the target's encoding; fp8, nvfp4: re-encoded draft-only)."""
+        self.shortlist_facts = {}
+        asked = getattr(self, "shortlist_asked", {})
+        if not asked:
+            return None, None
+        source = str(self.options.get("vocab_counts") or "")
+        if source and not Path(source).is_absolute() and self.folder is not None and (Path(self.folder) / source).is_file():
+            source = str(Path(self.folder) / source)   # a count file kept beside the engine's plugin
+        counts = shortlists.read_counts(source, self.vocabulary) if source else None
+        model = getattr(context, "model", None)
+        required = shortlists.special_ids(model, context.config)
+        if model is not None:
+            required |= set(stop_tokens(model, context.config))
+        made = {}
+        for key, size in asked.items():
+            ids = shortlists.shortlist_rows(self.vocabulary, size, counts, required)
+            draft = key == "draft_vocab" and self.options["draft_head"] != "shared"
+            matrix = self._gathered_head(head_name, ids, "draft_head" if draft else "head",
+                                         self.options["draft_head"] if draft else None)
+            made[key] = shortlists.Shortlist(self.torch, ids, matrix, self.vocabulary, self.device)
+            self.shortlist_facts[key] = made[key].facts(
+                f"vocab_counts {source}" if source else "the lowest ids (no vocab_counts)", self.vocabulary)
+            self.torch.cuda.empty_cache()
+        return made.get("head_vocab"), made.get("draft_vocab")
+
+    def _gathered_head(self, base, ids, role, encode=None):
+        """The head's rows `ids` as one matrix in the projections slot: its stored codes and scales gathered by
+        row (FP8 in blocks, which groups rows, through its BF16 values), loaded under `role` (re-encoded to `encode`
+        for a draft-only copy)."""
+        fmt, tensors = self.matrices.stored(base)
+        rows = tensors["weight"].shape[0]
+        shaped = shortlists.gatherable(fmt, tensors, rows)
+        if shaped is None:
+            fmt, tensors = self.matrices.reformat(base, "bf16")
+            shaped = shortlists.gatherable(fmt, tensors, rows)
+        index = self.torch.tensor(list(ids), dtype=self.torch.int64, device=tensors["weight"].device)
+        part = {k: (v.index_select(0, index.to(v.device)).contiguous() if k in shaped else v)
+                for k, v in tensors.items()}
+        del tensors
+        if encode is not None:
+            return self.proj.load(part, fmt, role=role, encode=encode)
+        return self.proj.load(part, fmt, role=role)
+
+    def raw_logits(self, h):
+        """FP32 head rows of h before the family's cap (a block drafter adds its own term first). Only drafter
+        techniques ask it: over the draft shortlist where option draft_vocab gives one (-inf off it)."""
+        groups = self.rows.rows(h.shape[0])
+        if self.draft_shortlist is not None:
+            return self.draft_shortlist.scatter(self.rows.matmul(h, self.draft_shortlist.matrix, groups))
+        return self.rows.matmul(h, self.head, groups).float()[..., :self.vocabulary]
+
+    def _logits_rows(self, h, draft=False, full=False):
+        """FP32 logits of rows h, each multiplied as a decode row is; a draft head of row slices gives the slices'
+        columns side by side. A head's shortlist (draft_vocab for draft=True, head_vocab for the target's emitted
+        rows) scores its rows alone, -inf off it; full: the whole head (a prompt's scores)."""
+        groups = self.rows.rows(h.shape[0])
+        matrix = self.draft_matrix if draft else self.head
+        short = None if full else self.draft_shortlist if draft else self.head_shortlist
+        if short is not None:
+            matrix = short.matrix
+        if isinstance(matrix, list):
+            logits = self.torch.cat([self.rows.matmul(h, m, groups) for m in matrix], dim=-1).float()
+        else:
+            logits = self.rows.matmul(h, matrix, groups).float()
+        if short is None and logits.shape[-1] > self.vocabulary:
+            logits = logits[..., :self.vocabulary]
+        if self.softcap:   # the family's cap on its logits: cap * tanh(logits / cap), one FP32 copy, not two
+            logits = (logits / self.softcap).tanh_().mul_(self.softcap)
+        return logits if short is None else short.scatter(logits)
+
+    def step_bytes(self):
+        """The most device bytes a step at a position no warm request reaches takes, for Core's step arena (info's
+        step_bytes): a full prompt chunk at the deepest position served, at the bytes a row the calibration's
+        measured steps took (the spans decision records them, so a load that replays it states the same). Core's
+        warm requests measure the rest, a score's slices of logits among them."""
+        return int(float(getattr(self.spans, "per_row", 0.0) or 0.0) * self.chunk)
+
+    def _logits_at(self, h, logit_rows):
+        torch = self.torch
+        if not logit_rows:   # a step of prompt chunks none of which ends its prompt
+            return torch.zeros(0, self.vocabulary, dtype=torch.float32, device=self.device)
+        rows = torch.tensor(logit_rows, dtype=torch.int64, device=self.device)
+        return self._logits_rows(h[rows])
+
+    def _check_trees(self, parts):
+        """Why the model cannot verify draft trees, raised at load (Shape.check_trees, which the plugin's resolve()
+        raises before a load from the layout alone): a tree's nodes are columns read under ancestor masks
+        (attention:tree), each at its depth's rotary position, the accepted path's KV moved into place by the pools'
+        commit; a recurrent state, a convolution window or a token window follows one chain, and the draft head must
+        draft a frontier along its parents (draft:head-tree)."""
+        head = None
+        if self.feature_head is not None and not getattr(self.feature_head, "trees", False):
+            head = f"its draft head ({self.draft_block.name}) drafts one chain a row"
+        self.check_trees(parts.plugin("drafter"), parts.plugin("attention"), parts.facts("attention"), head=head,
+                         token_window=bool(self.window_tokens),
+                         mixers=[(type(layer.mixer), getattr(layer.mixer, "window", 0)) for layer in self.decoder])
+
+    def _tree_batch(self, view, batch):
+        """A tree round's verify batch: each node's rotary position (frontier + its depth) and its parent column, which
+        the attention blocks read (blocks.Context: tree_positions_t, tree_parents_t); its KV at frontier + column."""
+        torch, rows, cols = self.torch, view.rows, view.width + 1
+        if getattr(self, "_tree_rows", None) is None:
+            n = self.concurrency * (self.width + 1)
+            self._tree_rows = (torch.zeros(n, dtype=torch.int64, device=self.device),
+                               torch.zeros(n, dtype=torch.int64, device=self.device))
+        positions, parents = self._tree_rows
+        positions[:rows * cols].view(rows, cols).copy_(view.frontier[:rows, None] + view.tree_depths[:rows, :cols])
+        parents[:rows * cols].view(rows, cols)[:, 0] = -1
+        if cols > 1:
+            parents[:rows * cols].view(rows, cols)[:, 1:] = view.tree_parents[:rows, :cols - 1]
+        batch.tree_positions_t, batch.tree_parents_t = positions[:rows * cols], parents[:rows * cols]
+
+    def verify(self, view, batch):
+        """The round's target pass (crit_plugins.rounds): logits of every column of the RoundBatch, [rows][width + 1]
+        [vocabulary]; the recurrence and the KV follow the round slots their pools bind; the draft head keeps every
+        column's hidden state for its next catch-up. A tree round's nodes are read under their ancestor masks
+        (_tree_batch)."""
+        batch.tree_positions_t = batch.tree_parents_t = None
+        if getattr(self, "trees", False) and getattr(view, "tree_parents", None) is not None:
+            self._tree_batch(view, batch)
+        if self.draft_head is None:
+            h = self._hidden(batch.tokens_t, batch)
+        else:
+            h, feature = self._hidden(batch.tokens_t, batch, feature=True)
+            self.draft_head.keep_features(view, feature.view(view.rows, view.width + 1, -1))
+        return self._logits_rows(h).view(view.rows, view.width + 1, -1)
+
+    # -- Core's step model -----------------------------------------------------------------------------------------------
+    def admission(self, request):
+        prompt, output = len(request.prompt), int(request.output_tokens)
+        found = self.reservations.admission(prompt, output)
+        if found != READY:
+            return found
+        return READY if self._state() else DEFERRED
+
+    def _state(self):
+        """Whether the state pool has a free sequence, for a request or a score: the prompt cache's marks leave for
+        one, the kept sequences' first and then the open ones'."""
+        if self.states is None:
+            return True
+        while not self.states.free and self.cache is not None and (self.cache.evict() or self.cache.unmark()):
+            pass
+        return bool(self.states.free)   # every state pool holds the same sequences
+
+    def _open(self, sequence):
+        for pool in self.pools.values():
+            pool.open(sequence)
+
+    def _close(self, sequence):
+        for pool in self.pools.values():
+            pool.close(sequence)
+
+    def open(self, request):
+        self.handles += 1
+        session = Session(self.handles, request)
+        prompt, output = len(request.prompt), int(request.output_tokens)
+        if self.reservations.admission(prompt, output) == READY:
+            session.pages = self.reservations.reserve(prompt, output)
+        if self.cache is None:
+            self._open(session.handle)
+        else:
+            self._state()
+            session.done = session.reused = self.cache.open(session.handle, session.prompt, request.prompt_cache)
+            session.resume = self.cache.resumed(session.handle)
+            session.mtp_done = max(session.done - 1, 0)
+            self._trim()
+        return session
+
+    def _trim(self, tokens=0):
+        """Kept sequences hold only pages no open request has reserved, less those a score of `tokens` takes: the
+        least recently used leave first. Where every KV pool is a sliding window's ring, a kept sequence holds at most
+        its ring and the pools' pages are not the reservations': the pools evict when they run short (on_exhausted)."""
+        pool = self.pool
+        if getattr(pool, "sliding", 0):
+            return
+        while self.cache.kept and (sum(-(-len(entry.tokens) // pool.page) for entry in self.cache.kept.values())
+                                   > pool.pages - self.reservations.reserved - -(-tokens // pool.page)):
+            self.cache.evict()
+
+    def _stop(self, s, stop=None):
+        """Where a prompt chunk of session s ends: its span (or `stop`), or before it a place the prompt cache marks."""
+        stop = self.spans.stop(s.done) if stop is None else stop
+        if self.cache is not None:
+            marked = self.cache.stop(s.handle)
+            if marked is not None and marked > s.done:
+                stop = min(stop, marked)
+        return stop
+
+    def step(self, rows):
+        started = time.perf_counter()
+        results = [None] * len(rows)
+        bound = [i for i, row in enumerate(rows) if row.session.slot is not None]
+        if bound:
+            scheduled = {rows[i].session.slot for i in bound}
+            held = [slot for slot in range(len(self.slots)) if slot not in scheduled]
+            width = self.rounds.width(len(self.slots))
+            self.rounds.launch(len(self.slots), width, mode="sampled", hold=held)
+            found = self.rounds.read()
+            for i in bound:
+                s = rows[i].session
+                row = found[s.slot]
+                s.phase, s.produced, s.rows = "round", row["tokens"], 0
+                logprobs = None
+                if s.request.logprobs is not None:
+                    asked = int(s.request.logprobs)
+                    logprobs = [(value, top[:asked]) for value, top in zip(row["logprobs"], row["top"])]
+                results[i] = StepResult(0, s.produced, True, logprobs=logprobs, drafted=width)
+        rest = [i for i, row in enumerate(rows) if row.session.slot is None]
+        passing = [i for i in rest if self._passing(rows[i])]
+        rest = [i for i in rest if i not in passing]
+        if rest:
+            for i, result in zip(rest, self._plain([rows[i] for i in rest])):
+                results[i] = result
+        for i in passing:   # after the step's other rows: a pass takes what is left of the step's time
+            results[i] = self._pass_step(rows[i], started + self.pass_seconds)
+        return results
+
+    def _plain(self, rows):
+        torch = self.torch
+        layout = StepLayout(step_item(row, len(row.session.prompt), row.session.done,
+                                      stop=None if row.session.done >= len(row.session.prompt) else self._stop(row.session))
+                            for row in rows)
+        packed, ids, logit_rows, placed, prompts, graphed, tails, history = [], [], [], [], [], [], [], []
+        heads = {}   # a captured chunk's head rows where it returns the streams beside them (chunk_streams)
+        mtp = self.pools.get("mtp")
+        marking = self.cache is not None and mtp is not None
+        # A request that asks decode_via_prompt (a debug option: crit smoke tells a decode gap's rounding from a fault
+        # by it) has its decode rows computed as one-token prompt chunks, after the step's other decode rows, which
+        # keep their decode arithmetic (an experts plugin splits a step's rows at its first prompt row).
+        def via(placement):
+            return placement.phase == DECODE and _via_prompt(rows[placement.item].session.request)
+        for placement in sorted(layout.placements, key=lambda p: p.phase != DECODE or via(p)):
+            s = rows[placement.item].session
+            inputs = [s.pending] if placement.phase == DECODE else s.prompt[s.done:s.done + placement.rows]
+            s.phase, s.rows, s.produced, s.graphed, s.settled = placement.phase, len(inputs), [], False, False
+            if placement.phase == PREFILL:   # Core's budget hears the step's prompt chunks (it times the step)
+                self.spans.ran(len(inputs), s.done)
+            if placement.phase == PREFILL and s.resume is not None:
+                if mtp is not None and s.mtp_done < s.done:
+                    self._mtp_prompt([(s, s.mtp_done, 1, 0)], s.resume[None])
+                    s.mtp_done = s.done
+                s.resume = None
+            if placement.phase == PREFILL and self.prompts is not None and self.prompts.graphs:
+                found = self.prompts.run(s.handle, s.done, inputs,   # the ids before the chunk: its prompt's
+                                         s.prompt[max(0, s.done - self.window_tokens):s.done])
+                if found is not None:   # the graph's output, overwritten by its next run
+                    if self.chunk_rows:   # the head's rows into the session now; the last feature row for the logits
+                        found, drafted = found
+                        count = min(s.done + len(inputs), len(s.prompt) - 1) - s.done
+                        if count > 0:
+                            self.feature_head.keep(s, s.done, count, drafted)
+                        hidden = found[len(inputs) - 1:len(inputs)].clone() if placement.logits else None
+                    else:
+                        hidden = found[:len(inputs)].clone()
+                    if self.chunk_streams:
+                        hidden, head_rows = hidden[:, :-self.hidden], hidden[:, -self.hidden:]
+                        heads[id(s)] = head_rows[-1:].to(self.chunk_head_dtype)
+                    s.graphed = True
+                    if marking:
+                        s.tail = hidden[-1].clone()
+                    graphed.append((placement, s, hidden, inputs))
+                    placed.append((placement, s, bool(placement.logits)))
+                    continue
+            if placement.phase == PREFILL:
+                count = min(s.done + len(inputs), len(s.prompt) - 1) - s.done
+                if count > 0:
+                    prompts.append((s, s.done, count, len(ids)))
+            # The row's phase is its placement's; a decode row asked through the prompt path is a one-token prompt chunk.
+            packed.append((s.handle, s.done, len(inputs), PREFILL if placement.phase == PREFILL or via(placement)
+                           else DECODE))
+            if self.window_tokens:   # the row's ids and the sequence's before it (its prompt, then its outputs)
+                before = s.prompt[:s.done] if s.done <= len(s.prompt) else s.prompt + s.outputs[:s.done - len(s.prompt)]
+                history.append((before[-self.window_tokens:], inputs))
+            ids += inputs
+            if marking and placement.phase == PREFILL:
+                tails.append((s, len(ids) - 1))
+            if placement.logits:
+                logit_rows.append(len(ids) - 1)
+            placed.append((placement, s, bool(placement.logits)))
+        eager_logits, hidden = None, None   # hidden: the eager rows' draft features (the head reads `head_rows`)
+        if packed:
+            batch = StepBatch.build(packed, self.device)
+            head_rows, hidden = self._hidden(torch.tensor(ids, dtype=torch.int64, device=self.device), batch,
+                                             feature=True, windows=self._windows(history))
+            eager_logits = self._logits_at(head_rows, logit_rows)
+            del head_rows
+            if mtp is not None and prompts:
+                self._mtp_prompt(prompts, hidden)
+            elif self.feature_head is not None and prompts:
+                self.feature_head.prompt(prompts, hidden)
+            for s, row in tails:
+                s.tail = hidden[row].clone()
+        last_hidden, rows_logits, e = {}, [], 0
+        graphs = {id(s): (h, inputs) for _, s, h, inputs in graphed}
+        for placement, s, has in placed:
+            if not has:
+                continue
+            if id(s) in graphs:
+                h, inputs = graphs[id(s)]
+                head = heads[id(s)] if id(s) in heads else (h[-1:, -self.hidden:] if self.feature_head is not None
+                                                             else h[-1:])   # feature rows: the last
+                rows_logits.append(self._logits_rows(head))
+                last_hidden[id(s)] = h[-1]
+            else:
+                rows_logits.append(eager_logits[e:e + 1])
+                last_hidden[id(s)] = hidden[logit_rows[e]]
+                e += 1
+        for placement, s, h, inputs in graphed:
+            count = min(s.done + len(inputs), len(s.prompt) - 1) - s.done
+            if mtp is not None and count > 0:
+                self._mtp_prompt([(s, s.done, count, 0)], h)
+            elif self.feature_head is not None and count > 0 and not self.chunk_rows:   # from the feature rows
+                self.feature_head.prompt([(s, s.done, count, 0)], h)
+        logits = torch.cat(rows_logits) if rows_logits else None
+        emitted = iter(self._emit([(s, rows[placement.item].allowed) for placement, s, has in placed if has], logits))
+        if any(placement.phase == PREFILL and has for placement, _, has in placed):
+            self.step_plan.release(self.device)   # a prompt ended: its temporaries leave room
+        results = [None] * len(rows)
+        for placement, s, has in placed:
+            logprobs = None
+            if has:
+                token, logprobs = next(emitted)
+                s.produced = [token]
+                if placement.phase == PREFILL and self.draft_head is not None:
+                    s.last_hidden = last_hidden[id(s)].clone()   # the seed's feature: the prompt's last row
+            reused, s.reused = (s.reused, 0) if placement.phase == PREFILL else (0, s.reused)
+            results[placement.item] = StepResult(placement.rows + reused if placement.phase == PREFILL else 0,
+                                                 s.produced, has, reused, placement.rows, logprobs)
+        return results
+
+    def _emit(self, sampled, logits):
+        """The token each of `sampled` (a session and the tokens its constraint allows, None: any) emits from its row
+        of `logits`, with its log-probability rows where its request asks for them: [(token, logprobs)]."""
+        torch = self.torch
+        for s, allowed in sampled:
+            if allowed is not None:
+                s.constrained = True
+        params = [dict({k: s.request.sampling[k] for k in CORE_SAMPLING if k in s.request.sampling},
+                       position=len(s.outputs), **({} if allowed is None else {"allowed": allowed}))
+                  for s, allowed in sampled]
+        tokens = self.sampler.sample(logits, params).tolist() if sampled else []
+        found = []
+        for j, (s, _) in enumerate(sampled):
+            token, logprobs = s.request.replay[len(s.outputs)] if s.request.replay else tokens[j], None
+            if s.request.logprobs is not None:
+                row = torch.log_softmax(logits[j], -1)
+                ranked, order = top_ranked(row, min(int(s.request.logprobs), TOP))
+                logprobs = [(float(row[token]), list(zip(order.tolist(), ranked.tolist())))]
+            found.append((token, logprobs))
+        return found
+
+    def _roundable(self, s):
+        """Whether a request whose prompt is in decodes in round slots from here: rounds on and able to run, a free
+        slot, no long replay, constrained decoding only where the rounds mask (Rounds.masks: Core stages its allowed
+        set between rounds), no decode through the prompt path, its stops within a slot's, its log-probabilities within
+        the driver's alternatives."""
+        r, rounds = s.request, self.rounds
+        return (rounds is not None and rounds.native is not None and not rounds.problems and not _via_prompt(r)
+                and len(self.slots) < rounds.rows and (not r.replay or len(r.replay) <= CONTINUATION)
+                and (not s.constrained or rounds.masks)
+                and (not r.plain or float(r.sampling.get("temperature", 1.0)) == 0.0)
+                and len(r.stop_tokens) <= STOPS and (r.logprobs is None or int(r.logprobs) <= rounds.top)
+                and (self.draft_head is None or s.last_hidden is not None))
+
+    def commit(self, decisions):
+        rounds = self.rounds
+        native = rounds.native if rounds is not None else None
+        mtp = self.pools.get("mtp")
+        trims = {}
+        for d in decisions:
+            s = d.session
+            if s.slot is not None:
+                if not (d.terminal or d.cancelled):
+                    trims[s.slot] = d.accepted
+                continue
+            if s.phase is None:
+                continue
+            if s.phase == PASS:   # a step inside a pass: its pools follow the pass, and nothing counts before its end
+                s.phase = None
+                continue
+            completed = s.phase == PREFILL and s.done + s.rows == len(s.prompt)
+            kept = not d.cancelled
+            if kept:
+                s.done += s.rows
+                if d.accepted:
+                    s.pending = s.produced[d.accepted - 1]
+                    s.outputs += s.produced[:d.accepted]
+            if s.graphed:
+                if not kept:
+                    raise RuntimeError("model-template: a captured prompt chunk settled its state, and Core discarded it")
+            elif s.settled:   # a pass: its state pools accepted each chunk as its layers ran
+                s.broken = s.broken or not kept
+            else:
+                for states in self.state_pools:
+                    states.accept(s.handle, s.rows if kept else 0)   # the state and the convolution window
+            for pool in self.kv_pools:
+                pool.keep(s.handle, s.done)
+            if mtp is not None:
+                s.mtp_done = min(s.done, len(s.prompt) - 1) if kept and s.phase == PREFILL else s.mtp_done
+                for pool in self.draft_pools:
+                    pool.keep(s.handle, s.mtp_done)
+            if self.cache is not None and kept and s.phase == PREFILL:
+                self.cache.mark(s.handle, s.done, payload=s.tail)
+            s.phase, s.produced = None, []
+            if completed and kept and d.accepted and not d.terminal and self._roundable(s):
+                self._bind(s)
+        if trims:
+            ran_natively = native is not None and native.last is not None and native.last[2]
+            if ran_natively:
+                rounds.adopt(*native.last[:2])
+                # The round's block in host memory, not the device's counts: Core commits after every round that ran
+                # a constrained row, and this then reads no device memory.
+                emitted = [len(native.emitted(slot)) for slot in range(len(self.slots))]
+            else:
+                emitted = [len(s.produced) for s in self.slots]
+            keep = [min(count, trims.get(slot, count)) for slot, count in enumerate(emitted)]
+            if keep != emitted:
+                rounds.truncate(keep)
+
+    def _bind(self, s):
+        s.slot = len(self.slots)
+        self.slots.append(s)
+        r = s.request
+        params = {k: r.sampling[k] for k in CORE_SAMPLING if k in r.sampling}
+        params.setdefault("temperature", 0.0)
+        if self.draft_head is not None:
+            self.draft_head.seed_feature(s.slot, s.last_hidden)
+            s.last_hidden = None
+            if self.feature_head is not None:
+                self.feature_head.seed_session(s.slot, s)
+        self.rounds.bind(s.slot, s.handle, len(s.prompt), s.pending, r.output_tokens - len(s.outputs),
+                         len(s.prompt) + r.output_tokens + self.width + 1, stops=r.stop_tokens, params=params,
+                         session=s, tokens=s.prompt + [s.pending], outputs=len(s.outputs),
+                         logprobs=r.logprobs is not None, width=0 if r.plain else None,
+                         continuation=list(r.replay or ()), follow="replay" if r.replay else None)
+
+    def retire(self, session, finish):
+        session.draft_rows = None   # a block drafter's prompt rows of a request that never took a round slot
+        if session.slot is not None:
+            slot, last = session.slot, len(self.slots) - 1
+            self.rounds.unbind(slot)
+            if slot != last:   # the decoding rows stay packed at the front
+                moved = self.slots[last]
+                self.rounds.move(last, slot)
+                if self.draft_head is not None:
+                    self.draft_head.move(last, slot)
+                moved.slot = slot
+                self.slots[slot] = moved
+            self.slots.pop()
+            session.slot = None
+        made, session.passing = session.passing, None
+        if made is not None:   # a pass that did not end: its pools stand past the rows the session committed
+            made.close()
+            self._passed(made, ended=False)
+            session.broken = True
+            if self.offload:   # the layer the experts plugin held staged for it goes back to its cache
+                self.experts.end_step(False)
+        if self.cache is None:
+            self._close(session.handle)
+        elif finish == "failed" or session.broken:
+            self.cache.retire(session.handle, None)
+        else:
+            # Kept to its prompt: rounds publish the reply through Core, and the state stands past it.
+            held = min(self.pool.length(session.handle), len(session.prompt))
+            for pool in self.kv_pools:
+                pool.keep(session.handle, held)
+            for pool in self.draft_pools:
+                pool.keep(session.handle, min(pool.length(session.handle), max(held - 1, 0)))
+            self.cache.retire(session.handle, session.prompt[:held], stands=False)
+        session.last_hidden = session.tail = session.resume = None
+        if session.pages:
+            self.reservations.release(session.pages)
+            session.pages = 0
+        if self.cache is not None:
+            self._trim()
+
+    def _score_rows(self, rows):
+        """A score's eager prompt chunk of up to `rows` rows within the device memory free now: it runs outside the
+        captured buckets' memory, beside whatever serving holds, at the spans' calibrated bytes a row (Core's step
+        budget), the run's headroom kept, torch's cached blocks counted free. Only where a chunk's boundaries leave its
+        rows' bits (prompt rows row-exact or more); else the spans' rows."""
+        per = float(getattr(self.spans, "per_row", 0.0) or 0.0)
+        if not per or self.device.type != "cuda" or rows <= QUANTUM:
+            return rows
+        from crit_plugins.kernels import asks
+        if asks("prompt") in (None, "repeatable"):
+            return rows
+        torch = self.torch
+        memory = getattr(getattr(self.parts, "context", None), "memory", None)
+        if memory is None:
+            from crit_plugins.memory import of
+            memory = of(self.device)
+        cached = torch.cuda.memory_reserved(self.device) - torch.cuda.memory_allocated(self.device)
+        free = free_device_bytes(self.device) + max(0, cached) - int(memory.headroom)
+        fit = int(free // per) // QUANTUM * QUANTUM
+        return max(QUANTUM, min(rows, fit))
+
+    def score_slice(self):
+        """The rows of logits score() holds at once: SCORE_SLICE, fewer where their two FP32 copies (the logits and
+        their log-probabilities) would pass SCORE_BYTES (a 262,144-token vocabulary: 64 rows, where 128 rows with a
+        logit cap took 384 MiB, a long score's allocation past the engine's headroom). A row's scores are its own
+        whatever the slice (decode rows' arithmetic)."""
+        return max(1, min(SCORE_SLICE, SCORE_BYTES // (2 * 4 * max(1, int(self.vocabulary)))))
+
+    def score(self, ids, first_target, path="", queries=None, top_k=0):
+        """A fixed text's scores through the prompt path, in the prompt's spans, each chunk's KV and recurrent state
+        kept for the next; the logits of the scored rows score_slice() at a time."""
+        torch = self.torch
+        sequence = ("score", self.handles)
+        wanted = range(first_target - 1, len(ids) - 1)
+        target, argmax, top, query = [], [], [], [] if queries else None
+        if self.cache is not None:   # the prompt cache makes room: the score's pages and its state
+            self._trim(len(ids))
+            self._state()
+        for key, pool in self.pools.items():
+            if key not in self.draft_keys:
+                pool.open(sequence)
+
+        slice_rows = self.score_slice()
+
+        def rows(start, end, h):
+            """The scores of the scored positions among [start, end), from their head rows h."""
+            for lo in range(max(start, wanted.start), end, slice_rows):
+                hi = min(lo + slice_rows, end)
+                logp = torch.log_softmax(self._logits_rows(h[lo - start:hi - start], full=True), -1)
+                nxt = torch.tensor(ids[lo + 1:hi + 1], dtype=torch.int64, device=self.device)
+                target.extend(logp.gather(1, nxt[:, None])[:, 0].tolist())
+                argmax.extend(logp.argmax(-1).tolist())
+                if top_k:   # Core's order (equal values: the lower id first), without sorting the vocabulary
+                    ranked, order = top_ranked(logp, top_k)
+                    top.extend(list(zip(o, v)) for o, v in zip(order.tolist(), ranked.tolist()))
+                if queries:
+                    for r in range(lo, hi):
+                        row = queries[r - wanted.start]
+                        query.append(logp[r - lo, torch.tensor(row, dtype=torch.int64, device=self.device)]
+                                     .tolist() if row else [])
+                del logp
+
+        try:
+            start = 0
+            while start < wanted.stop:   # the last token predicts nothing scored
+                counts = self._pass_counts(start, wanted.stop)
+                if counts:   # the spans from here layer by layer (passes.py), each chunk scored as its layers end
+                    made = Pass(self, sequence, ids, start, counts)
+                    self.passed["open"] += 1
+                    try:
+                        made.run(None, lambda chunk, h, feature: rows(chunk.first, chunk.first + chunk.count, h))
+                    finally:
+                        made.close()
+                        self._passed(made, ended=made.done, stepped=False)
+                    start += made.tokens
+                    for pool in self.kv_pools:
+                        pool.keep(sequence, start)
+                    continue
+                end = min(start + self._score_rows(self.spans.stop(start) - start), wanted.stop)
+                batch = StepBatch.build([(sequence, start, end - start, PREFILL)], self.device)
+                before = ids[max(0, start - self.window_tokens):start]
+                h = self._hidden(torch.tensor(ids[start:end], dtype=torch.int64, device=self.device), batch,
+                                 windows=self._windows([(before, ids[start:end])]))
+                for states in self.state_pools:
+                    states.accept(sequence, end - start)
+                for pool in self.kv_pools:
+                    pool.keep(sequence, end)
+                rows(start, end, h)
+                start = end
+        finally:
+            for key, pool in self.pools.items():
+                if key not in self.draft_keys:
+                    pool.close(sequence)
+            self.step_plan.release(self.device)
+        return Scores(target, query, argmax, top or None)
+
+    def close(self):
+        if self.cache is not None:   # the prompt cache leaves the device's givers
+            self.cache.close()
+        if getattr(self, "draft_companion", None) is not None:   # a companion drafter's files
+            self.draft_companion.close()
+        self.decoder.clear()

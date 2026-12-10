@@ -1,0 +1,85 @@
+{
+  "schema": "crit-plugin-v1",
+  "id": "memory-table-rows",
+  "title": "Lookup-table rows held in memory",
+  "description": "The plain embeddings plugin: the table kept in memory, rows indexed by id. The reference for file-backed tables; its device form's store() returns a table handle (lookup(ids), close(); any number of tables, NVFP4 rows too, as lookup-table-rows' store() gives them) indexing a table on the device, or with host: true keeping it in registered host memory and gathers a step's rows over the link (no device memory for the table); open() (embeddings:host) reads a table the plan put off the device from the checkpoint's files once into registered host memory, gathered over the link the same way. Either lookup captures in a CUDA graph (rounds:embeddings, and prompts:embeddings: a padded prompt bucket's lookup reads the batch's token ids alone, the padding row 0).",
+  "fills": [
+    "embeddings"
+  ],
+  "devices": [
+    "cuda",
+    "cpu"
+  ],
+  "provides": [
+    "rounds:embeddings",
+    "prompts:embeddings",
+    "embeddings:host"
+  ],
+  "options": {
+    "host": {
+      "type": "bool",
+      "default": false,
+      "description": "device form: store() keeps the table in registered host memory, gathered over the link (lookup-table-rows' HostRows), not on the device"
+    },
+    "rows": {
+      "type": "choice",
+      "default": "bf16",
+      "choices": [
+        "bf16",
+        "stored",
+        "fp8",
+        "nvfp4"
+      ],
+      "description": "how every table is held (table_encoding.py): bf16 (the default), a table stored in 16 or 32 bits held as BF16 (F16 and F32 rounded once; a lookup reads a few rows a token, so a smaller format buys no speed, only room), a table stored quantized (NVFP4, FP8, a GGUF block format) held as stored and decoded on lookup (decoding it once would give the same values in more bytes); stored, every table as the checkpoint stores it; fp8, a 16 or 32-bit table re-encoded at load to E4M3 codes with one FP32 scale a row (about half of BF16's bytes); nvfp4, re-encoded to NVFP4 (about a quarter; rows not whole blocks of 16 values stay BF16). fp8 and nvfp4 are for capacity: a table that then fits the device or host memory instead of files, or reads fewer disk pages. The plan prices each table at the bytes it is held in (held_bytes), and the facts list every table's stored and held form (embeddings.held)"
+    },
+    "place": {
+      "type": "choice",
+      "default": "auto",
+      "choices": [
+        "auto",
+        "device",
+        "host"
+      ],
+      "description": "where every lookup table lives (token embeddings read in place, a block's hashed n-gram rows), read by the model plugin: auto (the default), where its placement plugin's plan puts it (device-placement keeps tables on the device unless off_device names tables., then host memory while it holds them, else files); device, on the device (VRAM); host, in registered host memory (RAM) gathered over the link. A table placed off the device is priced in host memory or left out of the device's plan"
+    }
+  },
+  "sources": {
+    "rows": "../lookup-table-rows/code",
+    "memory": "../../_sources/experts/device-expert-cache/code"
+  },
+  "entry": "plugin.py:create",
+  "test_with": [
+    "lookup-table-rows"
+  ],
+  "defines": {
+    "slots": {
+      "embeddings": {
+        "about": "token embedding and lookup-table rows",
+        "host": {
+          "load": "load(table): the lookup table, one [width] row per id (token or hashed n-gram embeddings)",
+          "rows": "rows(ids) -> [row]: the table rows of the ids, in request order"
+        },
+        "device": {
+          "store": "store(rows, format=None, scales=None, scale=1.0, dtype=None) -> table: a lookup table on the device ([ids][width] of its dtype; format nvfp4: rows the E2M1 codes [ids][width / 2], scales the E4M3 scales [ids][width / 16], scale the global scale, dtype the decoded dtype), returned as a handle with lookup(ids) and close(); a plugin holds any number of tables",
+          "lookup": "lookup(ids) -> rows: the last stored table's row of each id ([tokens] int64 -> [tokens][width])"
+        },
+        "cases": "cases.py:embeddings"
+      }
+    },
+    "facts": {
+      "rounds:embeddings": {
+        "methods": {}
+      },
+      "prompts:embeddings": {
+        "methods": {}
+      },
+      "embeddings:host": {
+        "methods": {
+          "open": "open(source, width, dtype, device, resident=False) -> a table (lookup(ids), prefetch(ids), close()): the table in host memory or files (source: a CPU tensor of rows, a file path, a list of paths each holding the next rows, or {paths, offsets, rows}; resident: a file source's rows read once into host memory, where the plan put the table in host memory, else read from the files); store(rows) also returns one",
+          "prefetch": "prefetch(ids): host ids known ahead (the next prompt chunk, a round's tokens), read for the last table's lookup"
+        },
+        "about": "Lookup-table rows kept in host memory or files, staged to the device."
+      }
+    }
+  }
+}
