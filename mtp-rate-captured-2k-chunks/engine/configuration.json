@@ -1,0 +1,94 @@
+{
+  "exactness": {
+    "decode": "repeatable",
+    "prompt": "repeatable"
+  },
+  "plugins": {
+    "base": {
+      "attention": "softmax-attention",
+      "embeddings": "memory-table-rows",
+      "expert_source": "expert-tensors",
+      "experts": "expert-offload",
+      "norms": "torch-norms",
+      "recurrence": "sequential-recurrence"
+    },
+    "options": {
+      "attention-state": {
+        "elastic": true
+      },
+      "device-placement": {
+        "off_device": "tables."
+      },
+      "quantized-projections": {
+        "prompt": "fp8"
+      },
+      "qwen4-moe-model": {
+        "mtp": true,
+        "prefill_chunk": 2048,
+        "prompt_buckets": "32,64,128,256,512,1024,2048",
+        "width": 5,
+        "width_policy": "rate",
+        "widths": "1,2,3,4,5"
+      },
+      "sequential-recurrence": {
+        "elastic": true,
+        "exact_rows": 2048
+      },
+      "topk-router": {
+        "renormalize": true,
+        "scaling": 1.0,
+        "score_before_selection": true,
+        "scoring": "softmax"
+      }
+    },
+    "use": {
+      "attention": "partitioned-attention",
+      "drafter": "greedy-head-drafter",
+      "embeddings": "lookup-table-rows",
+      "expert_source": "expert-tensors",
+      "experts": "grouped-experts",
+      "kv_cache": "attention-state",
+      "model": "qwen4-moe-model",
+      "norms": "fused-norms",
+      "placement": "device-placement",
+      "projections": "quantized-projections",
+      "recurrence": "sequential-recurrence",
+      "router": "topk-router",
+      "sampler": "token-constraints"
+    }
+  },
+  "prompt_activations": {
+    "fp8": "stored",
+    "nvfp4": "fp8"
+  },
+  "provenance": {
+    "vram_headroom_bytes": "user"
+  },
+  "quality_mode": "speed",
+  "re_encoding": {
+    "experts": "as stored (NVFP4)",
+    "head": "lm_head held in NVFP4 (weight only) at auto in speed mode with relaxed exactness",
+    "trunk": "the checkpoint 16-bit target matrices (attention, delta-rule, shared experts, hyper-connections, indexer) held in FP8 per channel by quantized-projections at auto in speed mode"
+  },
+  "recon": {
+    "chat_template": {
+      "name": "default",
+      "sha256": "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0"
+    },
+    "sampling": {
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_k": 20,
+      "top_p": 0.95
+    },
+    "stop_strings": [],
+    "stop_token_ids": [
+      248046,
+      248044
+    ],
+    "template_variables": {
+      "enable_thinking": false
+    }
+  },
+  "vram_headroom_bytes": 268435456
+}
