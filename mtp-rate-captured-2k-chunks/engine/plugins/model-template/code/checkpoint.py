@@ -54,13 +54,13 @@ class Checkpoint:
         self._fetched, self._prefetched = {}, None   # prefetch(): {name: its offset in the memory}, the memory
         listed = set()
         if (model / INDEX_NAME).is_file():
-            found = inspect_model(model / INDEX_NAME, header_only=True)
+            found = inspect_model(model / INDEX_NAME, header_only=True, reuse=True)
             self.headers.update(found.tensors)
             listed = {shard.path for shard in found.shards}
         for path in sorted(model.absolute().glob("*.safetensors")):
             if path in listed:
                 continue
-            for tensor in inspect_safetensors(path, header_only=True).tensors:
+            for tensor in inspect_safetensors(path, header_only=True, reuse=True).tensors:
                 if tensor.name in self.headers:
                     raise ValueError(f"model-template: {tensor.name} is in {self.headers[tensor.name].shard.name} "
                                      f"and in {path.name}")
