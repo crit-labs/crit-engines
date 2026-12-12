@@ -180,32 +180,13 @@ class _Part:
 
     def __init__(self, owner, row_bytes, device):
         self.owner, self.row_bytes, self.device = owner, int(row_bytes), device
-        self.mode = self.reader = self._rows = None
-        self._reading = None   # from_resident's read, running while the engine loads on: (thread, its error)
+        self.mode = self.reader = self.rows_u8 = None
         self.native = False
         self.native_unavailable = None   # why the Python reader serves where the native one was wanted
         self._mapping = self._registered = None
         self._sites = {}
         self._captured = []   # sites a captured graph reads: out of the eager ring for the graph's life
         self.rows_count = 0
-
-    @property
-    def rows_u8(self):
-        """The rows, uint8 [rows][row_bytes] (None for a reader's part); a resident table's once its read is done."""
-        if self._reading is not None:
-            self._wait_read()
-        return self._rows
-
-    @rows_u8.setter
-    def rows_u8(self, rows):
-        self._rows = rows
-
-    def _wait_read(self):
-        thread, error = self._reading
-        thread.join()
-        self._reading = None
-        if error:
-            raise error[0]
 
     def from_device(self, rows):
         import torch
@@ -239,25 +220,13 @@ class _Part:
 
     def from_resident(self, files):
         """The files' rows read once into registered host memory (no reader, no file kept open): a table held in
-        memory, gathered over the link as a tensor's rows are. The memory is registered first and the read runs on a
-        thread of its own, in pieces several at once (crit_plugins.files.read_into), while the engine loads on: the
-        first use of the rows (a lookup, the device table) waits for it. Qwen4-35B-A3B's n-gram tables are 20 GB, read
-        before the model's other weights load otherwise."""
-        import threading
+        memory, gathered over the link as a tensor's rows are."""
         nbytes = sum(rows * self.row_bytes for _, _, rows in files)
         self._mapping = self.owner._need_memory().map_anonymous(nbytes)
         out = memoryview(self.owner.memory.host_tensor(self._mapping.address, nbytes).numpy())
+        # in pieces read at once (crit_plugins.files.read_into): one read after another filled it at about 1 GB/s
+        read_into([(path, offset, rows * self.row_bytes) for path, offset, rows in files], out)
         self._view(nbytes, read_only=False)
-        spans, error = [(path, offset, rows * self.row_bytes) for path, offset, rows in files], []
-
-        def read():
-            try:
-                read_into(spans, out)
-            except BaseException as failed:  # noqa: BLE001 - raised where the rows are first used
-                error.append(failed)
-        thread = threading.Thread(target=read, name="lookup-table-rows read", daemon=True)
-        self._reading = (thread, error)
-        thread.start()
 
     def _view(self, nbytes, read_only):
         memory = self.owner.memory
@@ -359,9 +328,6 @@ class _Part:
         return self.mode == "file" and self.reader.failed()
 
     def close(self):
-        if self._reading is not None:   # the memory stays until its read is done
-            self._reading[0].join()
-            self._reading = None
         if self.mode == "file" and not self.native and self.reader is not None:
             self.reader.close()
         self.reader, self._sites, self.rows_u8 = None, {}, None
