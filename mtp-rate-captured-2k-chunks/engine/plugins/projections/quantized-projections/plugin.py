@@ -211,7 +211,8 @@ class DeviceMatrices:
             try:
                 found = torch.load(path, map_location="cpu", mmap=True, weights_only=True)
                 # each tensor where the encoders left it (a scale the matrix's load reads on the host stays there)
-                encoded = {name: value.to(self.device if found["devices"][name] != "cpu" else "cpu")
+                where = found["devices"]
+                encoded = {name: value.to("cpu" if where[name] == "cpu" else self.device or where[name])
                            for name, value in found["tensors"].items()}
                 disk_cache.touch(path, [])
                 self._count("restored")
@@ -230,7 +231,7 @@ class DeviceMatrices:
         temporary = path.with_suffix(".tmp")
         try:
             torch.save({"format": encoded_format, "tensors": {name: value.cpu() for name, value in encoded.items()},
-                        "devices": {name: value.device.type for name, value in encoded.items()}}, temporary)
+                        "devices": {name: str(value.device) for name, value in encoded.items()}}, temporary)
             temporary.replace(path)
             self._count("kept")
         except OSError as error:
