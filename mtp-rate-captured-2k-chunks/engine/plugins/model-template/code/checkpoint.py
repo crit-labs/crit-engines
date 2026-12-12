@@ -51,7 +51,8 @@ class Checkpoint:
         self.folder = model = Path(model)
         self.headers, self.files = {}, {}
         self._held, self._buffer, self._reads = {}, None, {}   # hold(): {name: its offset in the buffer}, shard reads
-        self._fetched, self._prefetched = {}, None   # prefetch(): {name: its offset in the memory}, the memory
+        # prefetch(): {name: its offset in the memory}, the memory, whether it is locked with the driver
+        self._fetched, self._prefetched, self._locked = {}, None, False
         listed = set()
         if (model / INDEX_NAME).is_file():
             found = inspect_model(model / INDEX_NAME, header_only=True, reuse=True)
@@ -121,7 +122,9 @@ class Checkpoint:
             if at % dtype.itemsize:   # a tensor off its element alignment in the file
                 flat = flat.clone()
             flat = flat.view(dtype).reshape(tuple(info.shape))
-            return flat.clone() if torch.device(device).type == "cpu" else flat.to(device)
+            if torch.device(device).type == "cpu":
+                return flat.clone()
+            return flat.to(device, non_blocking=self._locked)   # drop_prefetched waits for the copies
         return self.files[str(info.shard)].get_tensor(self.stored_names.get(name, name)).to(device)
 
     def prefetch(self, names, gap=1 << 20):
@@ -130,9 +133,12 @@ class Checkpoint:
         (its attention, recurrences, norms, shared experts: every weight but the routed experts and the tables kept off
         the device) is thousands of tensors read one at a time through the shards' mappings otherwise, a page a fault:
         7 GB of Qwen4-35B-A3B's at about 0.5 GB/s. Tensors less than `gap` bytes apart in a shard are read as one
-        range, the bytes between them too. Each tensor keeps its file offset's alignment. Returns the bytes read."""
+        range, the bytes between them too. Each tensor keeps its file offset's alignment. The memory is locked with the
+        driver where there is a CUDA device (crit_plugins.memory.lock_host), so get() copies a tensor to the device
+        as one transfer: from pageable memory the copies took 7 s of the same load. Returns the bytes read."""
         import torch
         from crit_plugins.files import read_into
+        from crit_plugins.memory import lock_host
         self.drop_prefetched()
         spans = {}
         for name in names:
@@ -155,12 +161,19 @@ class Checkpoint:
                 size += end - first
         self._prefetched = torch.empty(size, dtype=torch.uint8)
         read_into(plan, self._prefetched.numpy())
+        self._locked = lock_host(self._prefetched)
         self._fetched = where
         return sum(span[2] for span in plan)
 
     def drop_prefetched(self):
-        """Ends prefetch(): get() reads the shards' mappings again, and the memory goes."""
-        self._fetched, self._prefetched = {}, None
+        """Ends prefetch(): get() reads the shards' mappings again, and the memory goes (once the copies from it
+        are done)."""
+        if self._locked:
+            import torch
+            from crit_plugins.memory import unlock_host
+            torch.cuda.synchronize()
+            unlock_host(self._prefetched)
+        self._fetched, self._prefetched, self._locked = {}, None, False
 
     def hold(self, prefix):
         """Reads the bytes of every tensor named `prefix`... into memory of the checkpoint's own, past the OS's page

@@ -89,6 +89,7 @@ class GroupedExperts:
         # The folder kept stores go in (restore, keep): the host's cache for files a plugin builds again
         self.cache = getattr(context, "cache", None)
         self.kept = {}           # layer -> how its store came: "restored" from the cache, "kept" into it, or why not
+        self._staging = []       # restore()'s host buffers, locked with the driver: [tensor, event] two at most
         self.layers = {}         # layer -> {"format", "bytes", "bundles": {expert: uint8}, "store", "captured"}
         self.workspaces = {}
         self.prompt_shapes = []  # evictable prompt-sized workspace keys, oldest first
@@ -309,13 +310,22 @@ class GroupedExperts:
         for other, found in self.layers.items():   # as a new layer's first load: the layers before it become stores
             if found["store"] is None and found["bundles"]:
                 self._own(other)
-        store = torch.empty(meta["experts"], meta["bytes"], dtype=torch.uint8)
+        size = meta["experts"] * meta["bytes"]
+        on_device = self.device is not None and torch.device(self.device).type == "cuda"
+        host = self._stage(size) if on_device else None
+        store = host[1] if host is not None else torch.empty(size, dtype=torch.uint8)
         try:   # in pieces read at once
-            read_into([(str(path), 0, store.numel())], store.numpy())
+            read_into([(str(path), 0, size)], store.numpy())
         except (OSError, ValueError):
             return None
-        if self.device is not None:
+        if host is not None:   # one transfer from locked memory, while the next layer's file is read into the other
+            device = torch.empty(size, dtype=torch.uint8, device=self.device)
+            device.copy_(store, non_blocking=True)
+            host[2].record()
+            store = device
+        elif self.device is not None:
             store = store.to(self.device)
+        store = store.view(meta["experts"], meta["bytes"])
         if meta.get("declared") is not None:
             self._declare(layer, bool(meta["declared"]))
         self.layers[layer] = {"format": meta["format"], "bytes": meta["bytes"], "store": store, "captured": False,
@@ -324,6 +334,33 @@ class GroupedExperts:
         disk_cache.touch(path, [path.with_suffix(".json")])
         self.kept[layer] = "restored"
         return meta.get("facts") or {}
+
+    def _stage(self, size):
+        """A host buffer of `size` bytes locked with the driver for restore(), the older of two (its last copy done
+        first), so a layer's file is read while the layer before it goes to the device; None where the driver locks
+        no memory (restore then reads into pageable memory). The buffers go with the first forward()."""
+        import torch
+        from crit_plugins.memory import lock_host
+        if any(entry[0] < size for entry in self._staging):   # a larger layer: new buffers
+            self._drop_staging()
+        if len(self._staging) == 2:
+            entry = self._staging.pop(0)
+            entry[2].synchronize()
+            self._staging.append(entry)
+            return [entry[0], entry[1][:size], entry[2]]
+        tensor = torch.empty(size, dtype=torch.uint8)
+        if not lock_host(tensor):
+            return None
+        entry = [size, tensor, torch.cuda.Event()]
+        self._staging.append(entry)
+        return [size, tensor, entry[2]]
+
+    def _drop_staging(self):
+        from crit_plugins.memory import unlock_host
+        for _, tensor, event in self._staging:
+            event.synchronize()
+            unlock_host(tensor)
+        self._staging = []
 
     def keep(self, layer, key, facts=None):
         """Write the layer's store, all its experts loaded, into the host's cache for `key` (restore's), with the
@@ -384,6 +421,8 @@ class GroupedExperts:
         topk-routing's (softmax, before, renormalize, epsilon, floor, scaling, round) and a callable giving (ids,
         weights) as the router slot's select() does: a decode call that runs the kernel's one-launch layer routes its
         tokens there (the route launch's bits: the kernel core's route_row), any other call through select()."""
+        if self._staging:   # the load is over: restore()'s buffers go
+            self._drop_staging()
         store, format = self._own(layer, x.device)
         if route is not None:
             ids, weights, route = self._routes(layer, x, store, format, bool(prompt), route)
