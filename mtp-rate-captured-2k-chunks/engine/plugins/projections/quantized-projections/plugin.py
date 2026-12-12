@@ -210,7 +210,9 @@ class DeviceMatrices:
         if path is not None and path.is_file():
             try:
                 found = torch.load(path, map_location="cpu", mmap=True, weights_only=True)
-                encoded = {name: value.to(self.device) for name, value in found["tensors"].items()}
+                # each tensor where the encoders left it (a scale the matrix's load reads on the host stays there)
+                encoded = {name: value.to(self.device if found["devices"][name] != "cpu" else "cpu")
+                           for name, value in found["tensors"].items()}
                 disk_cache.touch(path, [])
                 self._count("restored")
                 return encoded, found["format"]
@@ -227,8 +229,8 @@ class DeviceMatrices:
             return encoded, encoded_format
         temporary = path.with_suffix(".tmp")
         try:
-            torch.save({"format": encoded_format, "tensors": {name: value.cpu() for name, value in encoded.items()}},
-                       temporary)
+            torch.save({"format": encoded_format, "tensors": {name: value.cpu() for name, value in encoded.items()},
+                        "devices": {name: value.device.type for name, value in encoded.items()}}, temporary)
             temporary.replace(path)
             self._count("kept")
         except OSError as error:
