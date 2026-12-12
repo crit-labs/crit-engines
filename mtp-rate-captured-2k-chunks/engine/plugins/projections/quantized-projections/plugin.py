@@ -10,7 +10,20 @@ from pathlib import Path
 from .quantized import device_matrices, implementation as grouped, nvfp4
 
 HERE = Path(__file__).resolve().parent
+
 device_matrices.KERNEL_FOLDER = HERE   # its plugin.json declares crit's kernels
+
+
+_ENCODERS = []
+
+
+def _encoders_code():
+    """The encoders' code (device_matrices.py and crit_plugins.encodings), read once: part of a kept matrix's key."""
+    if not _ENCODERS:
+        from crit_plugins import encodings
+        _ENCODERS.append(b"".join(path.name.encode() + path.read_bytes()
+                                  for path in (HERE / "code" / "device_matrices.py", Path(encodings.__file__))))
+    return _ENCODERS[0]
 
 
 class DeviceMatrices:
@@ -45,7 +58,7 @@ class DeviceMatrices:
         format's kernels do not take), or None: load() keeps such a matrix as stored and facts() name it."""
         return device_matrices.encoding_problem(encode, rows, columns)
 
-    def load(self, tensors, format, role=None, encode=None, key=None):
+    def load(self, tensors, format, role=None, encode=None, key=None, fetch=None):
         """role: the matrix's role in the model, as the model plugin names it (qkv, gate_up, ...), which picks its
         prompt arithmetic where prompt_roles names it. Role "head" (HEAD_ROLE) is the model's output head, the
         vocabulary-wide matrix that makes the logits: with head fp8 (the `head` option, or its auto in quality mode
@@ -68,7 +81,9 @@ class DeviceMatrices:
         already stored in the encode format stays as stored and is recorded the same way: draft-only all the
         same). key: what the stored tensors are (the model plugin's JSON-able identity of them: their files and
         spans), under which a target matrix re-encoded here is kept in the host's cache and read back at the next
-        load instead of encoded again (_encoded); None: encoded every load."""
+        load instead of encoded again (_encoded); None: encoded every load. fetch: with `tensors` on the meta device
+        (their shapes and dtypes alone), what reads them: called only where they are needed, so a matrix kept for
+        `key` is read back without its stored tensors ever leaving the checkpoint."""
         self.release_dropped()
         activations, draft, encoded_on = self.activations, encode is not None, None
         kept = None   # why a matrix asked to re-encode stays as stored: a shape the encoded format does not take
@@ -78,18 +93,22 @@ class DeviceMatrices:
         rows, columns = tensors["weight"].shape[:2] if target else (0, 0)
         pad = device_matrices.row_padding(target, rows, columns) if target and role != HEAD_ROLE else 0
         problem = target and device_matrices.encoding_problem(target, rows + pad, columns)
+        if fetch is not None and not (target and not problem and not pad and
+                                      self._kept_file(key and {"stored": key, "pad": pad}, format, target, tensors)):
+            tensors, fetch = fetch(), None   # the stored tensors themselves: encoded, or held as stored
         if problem and role == HEAD_ROLE:
             self.head_kept = problem
         elif problem:
             self.trunk_kept = {**self.trunk_kept, role or format: problem}
         elif target:
             stored, before = format, device_matrices.stored_bytes(tensors, format)
-            self.stored_copies = (*self.stored_copies, (weakref.ref(tensors["weight"]), tensors["weight"].device))
+            if fetch is None:   # a stored copy on the device, dropped once the model plugin lets it go
+                self.stored_copies = (*self.stored_copies, (weakref.ref(tensors["weight"]), tensors["weight"].device))
             if pad:   # zero rows up to the shape FP8 takes, encoded with the rest (matmul returns its own rows)
                 weight, out_rows = tensors["weight"], rows
                 tensors = {**tensors, "weight": weight.new_zeros(rows + pad, columns)}
                 tensors["weight"][:rows] = weight
-            tensors, format = self._encoded(tensors, format, target, key and {"stored": key, "pad": pad})
+            tensors, format = self._encoded(tensors, format, target, key and {"stored": key, "pad": pad}, fetch)
             encoded_on = tensors["weight"].device
             if format == "nvfp4":
                 # No calibrated activation scale: weight only (W4A16), its prompt rows in the `prompt` arithmetic of
@@ -194,14 +213,17 @@ class DeviceMatrices:
         if not self.cache or key is None:
             return None
         import hashlib
-        from crit_plugins import encodings
         h = hashlib.sha256(json.dumps([key, format, target, list(tensors["weight"].shape)], sort_keys=True,
                                       default=str).encode())
-        for path in (HERE / "code" / "device_matrices.py", Path(encodings.__file__)):
-            h.update(path.name.encode() + path.read_bytes())
+        h.update(_encoders_code())
         return Path(self.cache) / "quantized-projections" / f"{h.hexdigest()[:32]}.pt"
 
-    def _encoded(self, tensors, format, target, key):
+    def _kept_file(self, key, format, target, tensors):
+        """Whether a matrix of `tensors` re-encoded to `target` is kept for `key` (_encoded reads it back)."""
+        path = self._kept_path(key, format, target, tensors)
+        return path is not None and path.is_file()
+
+    def _encoded(self, tensors, format, target, key, fetch=None):
         """(tensors, format) of a target matrix re-encoded to `target` (device_matrices.reencode): read back from the
         host's cache where it was kept for `key`, else encoded and kept there (where the cache takes it)."""
         import torch
@@ -219,6 +241,8 @@ class DeviceMatrices:
                 return encoded, found["format"]
             except (OSError, RuntimeError, KeyError, ValueError):
                 pass   # a file that does not read whole: encoded again
+        if fetch is not None:
+            tensors = fetch()
         encoded, encoded_format = device_matrices.reencode(tensors, format, target, self.device)
         if path is None:
             return encoded, encoded_format

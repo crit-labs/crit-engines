@@ -437,10 +437,12 @@ class Matrices:
                 return self.proj.load(tensors, fmt, role=role, encode=encode)
             fmt, tensors = self._stack([self.reformat(b, want) for b in bases], bases)
             return self.proj.load(tensors, fmt, role=role)
-        fmt, tensors = self.stacked(bases)
-        if rows is not None and tensors["weight"].shape[0] > rows:   # each row's tensors: its codes and scales
-            tensors = {k: (v[:rows].contiguous() if hasattr(v, "dim") and v.dim() >= 1 and v.shape[0] ==
-                           tensors["weight"].shape[0] else v) for k, v in tensors.items()}
+        if encode is None:
+            lazy = self._lazy(bases, rows)
+            if lazy is not None:   # a slot that reads the stored tensors only where it needs them (a kept matrix)
+                return self.proj.load(lazy[1], "bf16", role=role, key=lazy[0],
+                                      fetch=lambda: self._fetched(bases, rows)[1])
+        fmt, tensors = self._fetched(bases, rows)
         if fmt == "fp8:block" and "fp8:block" not in getattr(self.proj, "formats", ()):   # a slot's stated formats
             raise ValueError(f"model-template: {bases[0]} is FP8 in blocks of {tensors['block']}, which this "
                              "projections slot does not load; a draft layer's matrix re-encodes (option mtp_encode)")
@@ -450,6 +452,39 @@ class Matrices:
         if key is not None:   # a slot that keeps what it re-encodes (quantized-projections) knows the matrix again
             return self.proj.load(tensors, fmt, role=role, key=key)
         return self.proj.load(tensors, fmt, role=role)
+
+    def _fetched(self, bases, rows):
+        """(format, tensors) of matrices `bases` stacked, the first `rows` alone where given."""
+        fmt, tensors = self.stacked(bases)
+        if rows is not None and tensors["weight"].shape[0] > rows:   # each row's tensors: its codes and scales
+            tensors = {k: (v[:rows].contiguous() if hasattr(v, "dim") and v.dim() >= 1 and v.shape[0] ==
+                           tensors["weight"].shape[0] else v) for k, v in tensors.items()}
+        return fmt, tensors
+
+    def _lazy(self, bases, rows):
+        """(key, tensors on the meta device) of 16-bit matrices `bases` for a slot whose load() takes fetch= (and
+        key=): their shapes from the headers alone, so a matrix the slot kept re-encoded is never read; None where
+        the slot takes no fetch or a matrix is stored otherwise."""
+        import inspect
+        takes = self.__dict__.get("_takes_fetch")
+        if takes is None:
+            try:
+                takes = "fetch" in inspect.signature(self.proj.load).parameters
+            except (TypeError, ValueError):
+                takes = False
+            self._takes_fetch = takes
+        if not takes or not hasattr(self.ck, "shape") or any(self.format(b) != "bf16" for b in bases):
+            return None
+        key = self._key(bases, rows)
+        if key is None:
+            return None
+        shapes = [self.ck.shape(self.parts(self.ck.headers, b, self.quant).codes) for b in bases]
+        if any(len(shape) != 2 or shape[1] != shapes[0][1] for shape in shapes):
+            return None
+        total = sum(shape[0] for shape in shapes)
+        total = min(total, rows) if rows is not None else total
+        torch = self.torch
+        return key, {"weight": torch.empty(total, shapes[0][1], dtype=torch.bfloat16, device="meta")}
 
     def _key(self, bases, rows):
         """What matrices `bases` are read from (Checkpoint.identity_of: each stored tensor's file and span) and the rows
