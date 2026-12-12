@@ -103,6 +103,19 @@ class Checkpoint:
                 found.append([name, *stats[shard], info.data_begin, info.data_end])
         return found
 
+    def identity_of(self, names):
+        """identity()'s entries of the tensors `names` alone, in their order (a name the checkpoint does not store:
+        a KeyError)."""
+        stats, found = {}, []
+        for name in names:
+            info = self.headers[name]
+            shard = str(info.shard)
+            if shard not in stats:
+                stat = os.stat(shard)
+                stats[shard] = [Path(shard).name, stat.st_size, stat.st_mtime_ns]
+            found.append([name, *stats[shard], info.data_begin, info.data_end])
+        return found
+
     def shape(self, name):
         return tuple(self.headers[name].shape)
 
@@ -433,7 +446,30 @@ class Matrices:
                              "projections slot does not load; a draft layer's matrix re-encodes (option mtp_encode)")
         if encode is not None:
             return self.proj.load(tensors, fmt, role=role, encode=encode)
+        key = self._key(bases, rows)
+        if key is not None:   # a slot that keeps what it re-encodes (quantized-projections) knows the matrix again
+            return self.proj.load(tensors, fmt, role=role, key=key)
         return self.proj.load(tensors, fmt, role=role)
+
+    def _key(self, bases, rows):
+        """What matrices `bases` are read from (Checkpoint.identity_of: each stored tensor's file and span) and the rows
+        taken, for a projections slot whose load() takes key=; None where it takes none or the checkpoint cannot say."""
+        import inspect
+        takes = self.__dict__.get("_takes_key")
+        if takes is None:
+            try:
+                takes = "key" in inspect.signature(self.proj.load).parameters
+            except (TypeError, ValueError):
+                takes = False
+            self._takes_key = takes
+        identity = getattr(self.ck, "identity_of", None)
+        if not takes or identity is None:
+            return None
+        names = []
+        for base in bases:
+            p = self.parts(self.ck.headers, base, self.quant)
+            names += [n for n in (p.codes, p.scales, p.global_scale, p.global_denominator, p.input_scale) if n]
+        return {"tensors": identity(names), "rows": rows}
 
     def together(self, bases, role, encode=None):
         """The matrices `bases` (one input) as the fewest loaded matrices whose rows side by side are theirs in order:
