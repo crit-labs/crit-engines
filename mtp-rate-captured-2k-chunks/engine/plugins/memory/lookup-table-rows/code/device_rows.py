@@ -180,8 +180,7 @@ class _Part:
 
     def __init__(self, owner, row_bytes, device):
         self.owner, self.row_bytes, self.device = owner, int(row_bytes), device
-        self.mode = self.reader = self._rows_u8 = None
-        self._pending = None   # the registration _file_resident runs beside the load: joined at the rows' first use
+        self.mode = self.reader = self.rows_u8 = None
         self.native = False
         self.native_unavailable = None   # why the Python reader serves where the native one was wanted
         self._mapping = self._registered = None
@@ -189,22 +188,6 @@ class _Part:
         self._sites = {}
         self._captured = []   # sites a captured graph reads: out of the eager ring for the graph's life
         self.rows_count = 0
-
-    @property
-    def rows_u8(self):
-        if self._pending is not None:
-            self._join()
-        return self._rows_u8
-
-    @rows_u8.setter
-    def rows_u8(self, value):
-        self._rows_u8 = value
-
-    def _join(self):
-        thread, self._pending = self._pending, None
-        thread.join()
-        if thread.failure is not None:
-            raise RuntimeError("the table's rows could not be registered for the device") from thread.failure
 
     def from_device(self, rows):
         import torch
@@ -248,11 +231,7 @@ class _Part:
         out = memoryview(self.owner.memory.host_tensor(self._mapping.address, nbytes).numpy())
         # in pieces read at once (crit_plugins.files.read_into): one read after another filled it at about 1 GB/s
         read_into([(path, offset, rows * self.row_bytes) for path, offset, rows in files], out)
-        if self.device.type != "cuda":
-            self._view(nbytes, read_only=False)
-            return
-        self.rows_count, self.mode = nbytes // self.row_bytes, "mapped"
-        self._register_later(self._mapping.address, self._mapping.size, False, 0, nbytes)
+        self._view(nbytes, read_only=False)
 
     def _file_resident(self, path, offset, rows):
         """The rows in the file's own pages, mapped read-only, faulted in at once (host_memory.populate) and
@@ -267,41 +246,19 @@ class _Part:
         first = offset // page * page
         size = -(-(offset + nbytes) // page) * page - first
         mapping = memory.map_file(path)
-        try:   # the advice tried on one page here: an OS without it copies the rows instead
-            if first + size > -(-mapping.size // page) * page or not memory.populate(mapping.address + first, page):
+        try:
+            if first + size > -(-mapping.size // page) * page or not memory.populate(mapping.address + first, size):
                 mapping.close()
                 return False
+            registered = memory.register(mapping.address + first, size, read_only=True)
         except BaseException:
             mapping.close()
             raise
-        self._mapping, self._host_at, self.rows_count, self.mode = mapping, mapping.address + first, rows, "mapped"
-        self._register_later(mapping.address + first, size, True, offset - first, nbytes,
-                             before=lambda: memory.populate(mapping.address + first, size))
+        self._mapping, self._registered, self._host_at = mapping, registered, mapping.address + first
+        self.rows_count = rows
+        view = memory.device_tensor(registered + (offset - first), nbytes, self.device)
+        self.rows_u8, self.mode = view.view(rows, self.row_bytes), "mapped"
         return True
-
-    def _register_later(self, address, size, read_only, at, nbytes, before=None):
-        """Registers [address, address + size) for the device on a thread beside the rest of the load (ctypes lets
-        the GIL go; seconds for tens of GB), the rows the `nbytes` from `at` in it; rows_u8 joins it where the rows
-        are first used and raises what failed there."""
-        import threading
-        memory, device = self.owner.memory, self.device
-        read_only = read_only and memory.read_only_supported(device.index or 0)
-
-        def register():
-            try:
-                import torch
-                torch.cuda.set_device(device.index or 0)
-                if before is not None:
-                    before()
-                self._registered = memory.register(address, size, read_only=read_only)
-                view = memory.device_tensor(self._registered + at, nbytes, device)
-                self._rows_u8 = view.view(nbytes // self.row_bytes, self.row_bytes)
-            except BaseException as error:  # noqa: BLE001 - raised where the rows are first used
-                thread.failure = error
-        thread = threading.Thread(target=register, name="crit table registration", daemon=True)
-        thread.failure = None
-        self._pending = thread
-        thread.start()
 
     def _view(self, nbytes, read_only):
         memory = self.owner.memory
@@ -403,11 +360,6 @@ class _Part:
         return self.mode == "file" and self.reader.failed()
 
     def close(self):
-        if self._pending is not None:
-            try:
-                self._join()
-            except RuntimeError:
-                pass
         if self.mode == "file" and not self.native and self.reader is not None:
             self.reader.close()
         self.reader, self._sites, self.rows_u8 = None, {}, None
