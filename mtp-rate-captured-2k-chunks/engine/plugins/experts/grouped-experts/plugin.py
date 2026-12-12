@@ -86,6 +86,9 @@ class GroupedExperts:
         # rows with the gated add after them where the model asks (fuses()); off, the model launches it apart
         self.fusion = options.get("fusion", "auto") == "auto"
         self.device = getattr(context, "device", None)
+        # The folder kept stores go in (restore, keep): the host's cache for files a plugin builds again
+        self.cache = getattr(context, "cache", None)
+        self.kept = {}           # layer -> how its store came: "restored" from the cache, "kept" into it, or why not
         self.layers = {}         # layer -> {"format", "bytes", "bundles": {expert: uint8}, "store", "captured"}
         self.workspaces = {}
         self.prompt_shapes = []  # evictable prompt-sized workspace keys, oldest first
@@ -269,6 +272,89 @@ class GroupedExperts:
         if not entry["captured"] and capturing():
             entry["captured"] = True
         return store, entry["format"]
+
+    # -- kept stores ----------------------------------------------------------------------------------------------------
+    # A layer's store is a function of the stored matrices it was packed from and of this plugin's code: the model
+    # plugin names the first (`key`: the tensors' files and spans, the format it asked for), the plugin adds the second.
+    # keep() writes the store into the host's cache once its loads are done; restore() reads it back at the next load
+    # instead of the checkpoint's per-expert tensors, which a layer of hundreds of experts reads and packs one expert at
+    # a time. Bytes as packed: a restored store is the store the loads would build.
+    def _kept_path(self, key):
+        if not self.cache:
+            return None
+        import hashlib
+        h = hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode())
+        # this plugin's code, its bundles' layout and packing among it
+        for path in [HERE / "plugin.py"] + sorted((HERE / "code").rglob("*.py")):
+            if "__pycache__" not in path.parts:
+                h.update(path.relative_to(HERE).as_posix().encode() + path.read_bytes())
+        h.update(json.dumps({"activation": self.activation, "activations": self.activations}, sort_keys=True).encode())
+        return Path(self.cache) / "grouped-experts" / f"{h.hexdigest()[:32]}.store"
+
+    def restore(self, layer, key):
+        """The layer's store as keep() wrote it for `key` (what the model read the layer's experts from), read into the
+        device; returns the facts keep() was given with it, or None where none is kept (no cache, another key, or a
+        file that does not read whole), and the model then loads the layer's experts."""
+        path = self._kept_path(key)
+        if path is None or layer in self.layers:
+            return None
+        try:
+            meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+            if path.stat().st_size != meta["experts"] * meta["bytes"]:
+                raise ValueError("size")
+        except (OSError, ValueError, KeyError):
+            return None
+        import numpy as np
+        import torch
+        for other, found in self.layers.items():   # as a new layer's first load: the layers before it become stores
+            if found["store"] is None and found["bundles"]:
+                self._own(other)
+        try:
+            host = torch.from_numpy(np.fromfile(path, dtype=np.uint8))
+        except (OSError, ValueError):
+            return None
+        store = host.view(meta["experts"], meta["bytes"])
+        if self.device is not None:
+            store = store.to(self.device)
+        if meta.get("declared") is not None:
+            self._declare(layer, bool(meta["declared"]))
+        self.layers[layer] = {"format": meta["format"], "bytes": meta["bytes"], "store": store, "captured": False,
+                              "bundles": {e: store[e] for e in range(store.shape[0])}}
+        from crit_plugins import disk_cache
+        disk_cache.touch(path, [path.with_suffix(".json")])
+        self.kept[layer] = "restored"
+        return meta.get("facts") or {}
+
+    def keep(self, layer, key, facts=None):
+        """Write the layer's store, all its experts loaded, into the host's cache for `key` (restore's), with the
+        model's `facts` about it (JSON) beside it; a store the cache cannot take (no cache, the disk cache's cap or
+        free-space floor) is not kept and the next load packs it again. Returns whether it was kept."""
+        path = self._kept_path(key)
+        if path is None or layer not in self.layers:
+            self.kept[layer] = "no cache folder (the host's)" if path is None else "not loaded"
+            return False
+        store, format = self._own(layer)
+        from crit_plugins import disk_cache
+        meta = path.with_suffix(".json")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        admitted, reason = disk_cache.admit(path, store.numel(), [meta])
+        if not admitted:
+            self.kept[layer] = reason
+            return False
+        temporary = path.with_suffix(".tmp")
+        try:
+            store.cpu().numpy().tofile(temporary)
+            meta.write_text(json.dumps({"experts": store.shape[0], "bytes": store.shape[1], "format": format,
+                                        "declared": self.declared.get(layer), "facts": facts or {}}, sort_keys=True),
+                            encoding="utf-8")
+            temporary.replace(path)
+        except OSError as error:
+            temporary.unlink(missing_ok=True)
+            disk_cache.forget(path)
+            self.kept[layer] = f"not written: {error}"
+            return False
+        self.kept[layer] = "kept"
+        return True
 
     # -- device form ----------------------------------------------------------------------------------------------------
     def fuses(self, layer, hook, prompt=False):

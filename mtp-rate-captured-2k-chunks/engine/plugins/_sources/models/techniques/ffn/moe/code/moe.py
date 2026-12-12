@@ -17,6 +17,26 @@ def _mx_values(torch, stored):
     return found.contiguous()
 
 
+def _code_digest():
+    """A digest of the code that reads and re-encodes a layer's stored experts (this module, the checkpoint's reads,
+    Core's encodings and scale decoding): another of it reads another store."""
+    if _CODE[0] is None:
+        import hashlib
+        import importlib
+        from pathlib import Path
+        h = hashlib.sha256()
+        paths = [Path(__file__), Path(importlib.import_module("..template.checkpoint", __package__).__file__)] + [
+            Path(importlib.import_module(name).__file__) for name in (
+                "crit_plugins.encodings", "crit_plugins.device", "crit_core.model.schemes")]
+        for path in paths:
+            h.update(path.name.encode() + path.read_bytes())
+        _CODE[0] = h.hexdigest()
+    return _CODE[0]
+
+
+_CODE = [None]
+
+
 def router_rule(moe, defaults=None):
     """The routing rule a checkpoint's config states, in topk-router's option names; defaults: what the family's
     reference assumes where config.json is silent (the layout's `defaults`: norm_topk_prob)."""
@@ -70,14 +90,47 @@ class MoE:
         # An experts plugin that packs its bundles on the host (host_loads: expert-offload) takes host tensors: on
         # the device first, every expert crossed the link twice on its way to host memory.
         device = "cpu" if getattr(m.experts, "host_loads", False) else m.device
+        # An experts plugin that keeps its stores (restore, keep: grouped-experts) reopens the layer's store from the
+        # host's cache where the stored tensors it was packed from are the same, instead of every expert's tensors
+        key = self._kept_key(device)
+        if key is not None:
+            facts = m.experts.restore(self.slot, key)
+            if facts is not None:
+                if facts.get("draft_experts"):
+                    m.draft_experts = facts["draft_experts"]
+                if facts.get("decoded"):
+                    m.__dict__.setdefault("experts_decoded", set()).add(self.layer)
+                return
         hold = getattr(m.ck, "hold", None)
         if hold is not None:   # the layer's experts, read once and packed elsewhere: past the page cache, at once
             hold(self.prefix)
+        before = getattr(m, "draft_experts", None)
         try:
             self._load_experts(device)
         finally:
             if hold is not None:
                 m.ck.release()
+        if key is not None:
+            draft = getattr(m, "draft_experts", None)
+            m.experts.keep(self.slot, key, {"draft_experts": draft if draft != before else None,
+                                            "decoded": self.layer in getattr(m, "experts_decoded", ())})
+
+    def _kept_key(self, device):
+        """What the layer's store is packed from, for an experts plugin that keeps stores: the stored tensors (each
+        one's file, size, change time and span: Checkpoint.identity), how they are read (the format the slot asks of a
+        draft layer, interleaved gate/up) and the code that reads them; None where the plugin keeps none, it packs on
+        the host or the checkpoint cannot say (a GGUF)."""
+        m = self.m
+        identity = getattr(m.ck, "identity", None)
+        if (device == "cpu" or identity is None or getattr(m.experts, "restore", None) is None
+                or getattr(m.experts, "keep", None) is None):
+            return None
+        tensors = identity(self.prefix)
+        if not tensors:
+            return None
+        return {"tensors": tensors, "count": self.count, "interleaved": self.interleaved,
+                "want": m.expert_format if self.layer == m.layers else None,
+                "experts": sorted(m.parts.facts("experts")), "code": _code_digest()}
 
     def _load_experts(self, device):
         m, torch = self.m, self.m.torch

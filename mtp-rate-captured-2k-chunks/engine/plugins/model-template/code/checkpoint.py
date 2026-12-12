@@ -86,6 +86,20 @@ class Checkpoint:
     def nbytes(self, name):
         return self.headers[name].nbytes
 
+    def identity(self, prefix):
+        """What the tensors named `prefix`... are read from, to know them again at a later load: [[name, its shard's
+        file name, the file's size and modification time in ns, the tensor's byte span in it], ...] by name; [] where none
+        has the prefix. A file rewritten, or replaced by another, changes its size or its modification time."""
+        stats, found = {}, []
+        for name, info in sorted(self.headers.items()):
+            if name.startswith(prefix):
+                shard = str(info.shard)
+                if shard not in stats:
+                    stat = os.stat(shard)
+                    stats[shard] = [Path(shard).name, stat.st_size, stat.st_mtime_ns]
+                found.append([name, *stats[shard], info.data_begin, info.data_end])
+        return found
+
     def shape(self, name):
         return tuple(self.headers[name].shape)
 
