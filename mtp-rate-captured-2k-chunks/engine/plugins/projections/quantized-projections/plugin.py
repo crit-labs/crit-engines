@@ -26,6 +26,27 @@ def _encoders_code():
     return _ENCODERS[0]
 
 
+STAGING_BYTES = 64 << 20   # the least a locked buffer _read_kept reads a kept matrix into holds
+
+
+def _write_kept(path, encoded, encoded_format):
+    """An encoded matrix's tensors written one after another (each 256-byte aligned) into `path`; returns what
+    _read_kept needs to read them back: their names, dtypes, shapes, places in the file and devices."""
+    import torch
+    items, at = {}, 0
+    with open(path, "wb") as out:
+        for name, value in encoded.items():
+            at = -(-at // 256) * 256
+            out.seek(at)
+            data = value.detach().contiguous().cpu().reshape(-1).view(torch.uint8).numpy()
+            out.write(data.tobytes() if not data.flags.c_contiguous else memoryview(data))
+            items[name] = {"dtype": str(value.dtype).removeprefix("torch."), "shape": list(value.shape),
+                           "offset": at, "bytes": int(data.nbytes), "device": str(value.device)}
+            at += int(data.nbytes)
+        out.truncate(at)
+    return {"format": encoded_format, "bytes": at, "tensors": items}
+
+
 class DeviceMatrices:
     """The device form, whatever the host form's format: load(tensors, format) and matmul(x, matrix). Matrices land
     on the engine's device whatever device the given tensors are on."""
@@ -49,6 +70,7 @@ class DeviceMatrices:
     kept_encodings = {}   # "restored" / "kept" / a reason not kept -> how many re-encoded target matrices came so
 
     def close(self):
+        self._drop_staging()
         if self.scratch is not None:   # the engine closes: its scratch is used no more
             device_matrices.use_scratch(self.device, self.scratch, use=False)
             self.scratch = None
@@ -216,7 +238,7 @@ class DeviceMatrices:
         h = hashlib.sha256(json.dumps([key, format, target, list(tensors["weight"].shape)], sort_keys=True,
                                       default=str).encode())
         h.update(_encoders_code())
-        return Path(self.cache) / "quantized-projections" / f"{h.hexdigest()[:32]}.pt"
+        return Path(self.cache) / "quantized-projections" / f"{h.hexdigest()[:32]}.bin"
 
     def _kept_file(self, key, format, target, tensors):
         """Whether a matrix of `tensors` re-encoded to `target` is kept for `key` (_encoded reads it back)."""
@@ -231,14 +253,10 @@ class DeviceMatrices:
         path = self._kept_path(key, format, target, tensors)
         if path is not None and path.is_file():
             try:
-                found = torch.load(path, map_location="cpu", mmap=True, weights_only=True)
-                # each tensor where the encoders left it (a scale the matrix's load reads on the host stays there)
-                where = found["devices"]
-                encoded = {name: value.to("cpu" if where[name] == "cpu" else self.device or where[name])
-                           for name, value in found["tensors"].items()}
-                disk_cache.touch(path, [])
+                encoded, encoded_format = self._read_kept(path)
+                disk_cache.touch(path, [path.with_suffix(".json")])
                 self._count("restored")
-                return encoded, found["format"]
+                return encoded, encoded_format
             except (OSError, RuntimeError, KeyError, ValueError):
                 pass   # a file that does not read whole: encoded again
         if fetch is not None:
@@ -248,14 +266,14 @@ class DeviceMatrices:
             return encoded, encoded_format
         path.parent.mkdir(parents=True, exist_ok=True)
         size = sum(value.numel() * value.element_size() for value in encoded.values())
-        admitted, reason = disk_cache.admit(path, size, [])
+        meta = path.with_suffix(".json")
+        admitted, reason = disk_cache.admit(path, size, [meta])
         if not admitted:
             self._count(reason)
             return encoded, encoded_format
         temporary = path.with_suffix(".tmp")
         try:
-            torch.save({"format": encoded_format, "tensors": {name: value.cpu() for name, value in encoded.items()},
-                        "devices": {name: str(value.device) for name, value in encoded.items()}}, temporary)
+            meta.write_text(json.dumps(_write_kept(temporary, encoded, encoded_format)), encoding="utf-8")
             temporary.replace(path)
             self._count("kept")
         except OSError as error:
@@ -263,6 +281,61 @@ class DeviceMatrices:
             disk_cache.forget(path)
             self._count(f"not written: {error}")
         return encoded, encoded_format
+
+    def _read_kept(self, path):
+        """A kept matrix's (tensors, format), as _write_kept wrote them: the file read whole into locked host memory
+        (crit_plugins.files.read_into, several reads at once) and sent to the device from there in one transfer per
+        tensor, where reading it mapped faulted each page in and copied it through the driver's own staging. Two
+        locked buffers take turns, so a file is read while the one before it still crosses the link; they go at
+        facts() (the model's load is done)."""
+        import torch
+        from crit_plugins.files import read_into
+        meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+        size = meta["bytes"]
+        if path.stat().st_size != size:
+            raise ValueError(f"{path} holds {path.stat().st_size} bytes, not {size}")
+        device = self.device
+        buffer = self._staged(size) if device is not None and torch.device(device).type == "cuda" else None
+        host = buffer[0][:size] if buffer is not None else torch.empty(size, dtype=torch.uint8)
+        read_into([(str(path), 0, size)], host.numpy())
+        encoded = {}
+        for name, item in meta["tensors"].items():
+            raw = host[item["offset"]:item["offset"] + item["bytes"]]
+            value = raw.view(getattr(torch, item["dtype"])).view(item["shape"])
+            # each tensor where the encoders left it (a scale the matrix's load reads on the host stays there)
+            if item["device"] == "cpu":
+                encoded[name] = value.clone() if buffer is not None else value
+            else:
+                encoded[name] = value.to(device or item["device"], non_blocking=buffer is not None)
+        if buffer is not None:
+            buffer[1].record()
+        return encoded, meta["format"]
+
+    def _staged(self, size):
+        """One of two locked host buffers of at least `size` bytes, once the copies out of it are done; None where the
+        driver locks none (the read then goes to pageable memory)."""
+        import torch
+        from crit_plugins.memory import lock_host, unlock_host
+        staging = self.__dict__.setdefault("staging", [])
+        buffer = staging.pop(0) if len(staging) == 2 else None
+        if buffer is not None:
+            buffer[1].synchronize()
+            if buffer[0].numel() < size:
+                unlock_host(buffer[0])
+                buffer = None
+        if buffer is None:
+            tensor = torch.empty(max(size, STAGING_BYTES), dtype=torch.uint8)
+            if not lock_host(tensor):
+                return None
+            buffer = [tensor, torch.cuda.Event()]
+        staging.append(buffer)
+        return buffer
+
+    def _drop_staging(self):
+        from crit_plugins.memory import unlock_host
+        for tensor, event in self.__dict__.pop("staging", []):
+            event.synchronize()
+            unlock_host(tensor)
 
     def _count(self, how):
         self.kept_encodings = {**self.kept_encodings, how: self.kept_encodings.get(how, 0) + 1}
@@ -433,6 +506,7 @@ class DeviceMatrices:
         output head where it was re-encoded to FP8 or NVFP4 at load (head_encoding: the same, and what chose it), the
         other 16-bit target matrices re-encoded so (trunk_encoding: the same, and their roles) and the roles whose
         matrices trunk left as stored for their shape (trunk_kept)."""
+        self._drop_staging()   # the model's load is done: the kept matrices' locked buffers go
         self.release_dropped()
         exact = self.exact()
         chosen = {}   # what an option left to choose became, and by what

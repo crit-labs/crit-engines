@@ -325,13 +325,14 @@ class GroupedExperts:
         import torch
         if not self.cache or not self._cuda() or self.device is None or torch.device(self.device).type != "cuda":
             return 0
-        planned = [(layer, path) for layer, key in items for path in [self._kept_path(key)]
+        planned = [(layer, path, {"path": path, "done": False, "found": None}) for layer, key in items
+                   for path in [self._kept_path(key)]
                    if path is not None and layer not in self.layers and layer not in self._ahead]
         if not planned:
             return 0
         self._ahead_ready = self._ahead_ready or threading.Condition()
-        for layer, path in planned:
-            self._ahead[layer] = {"path": path, "done": False, "found": None}
+        for layer, _, entry in planned:
+            self._ahead[layer] = entry
         index = torch.device(self.device).index
         self._ahead_thread = threading.Thread(target=self._read_ahead, name="grouped-experts-restore", daemon=True,
                                               args=(planned, torch.cuda.current_device() if index is None else index))
@@ -347,44 +348,45 @@ class GroupedExperts:
         torch.cuda.set_device(index)
         device, stream, buffers = torch.device("cuda", index), torch.cuda.Stream(index), []
         try:
-            for layer, path in planned:
+            for layer, path, entry in planned:
                 found = None
                 try:
                     meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
                     size = meta["experts"] * meta["bytes"]
                     if path.stat().st_size != size:
                         raise ValueError("size")
-                    entry = buffers.pop(0) if len(buffers) == 2 else None
-                    if entry is not None:
-                        entry[1].synchronize()
-                        if entry[0].numel() < size:
-                            unlock_host(entry[0])
-                            entry = None
-                    if entry is None:
+                    buffer = buffers.pop(0) if len(buffers) == 2 else None
+                    if buffer is not None:
+                        buffer[1].synchronize()
+                        if buffer[0].numel() < size:
+                            unlock_host(buffer[0])
+                            buffer = None
+                    if buffer is None:
                         tensor = torch.empty(size, dtype=torch.uint8)
                         if not lock_host(tensor):
                             raise ValueError("no locked host memory")
-                        entry = [tensor, torch.cuda.Event()]
-                    buffers.append(entry)
-                    host = entry[0][:size]
+                        buffer = [tensor, torch.cuda.Event()]
+                    buffers.append(buffer)
+                    host = buffer[0][:size]
                     read_into([(str(path), 0, size)], host.numpy())
                     with torch.cuda.stream(stream):
                         store = torch.empty(size, dtype=torch.uint8, device=device)
                         store.copy_(host, non_blocking=True)
-                        entry[1].record(stream)
-                    found = {"meta": meta, "store": store, "event": entry[1]}
+                        done = torch.cuda.Event()
+                        done.record(stream)
+                        buffer[1].record(stream)
+                    found = {"meta": meta, "store": store, "event": done}
                 except (OSError, ValueError, KeyError, RuntimeError):
                     found = None
-                with self._ahead_ready:
-                    if layer in self._ahead:
-                        self._ahead[layer].update(done=True, found=found)
+                with self._ahead_ready:   # the entry itself: restore() may have taken it from _ahead already
+                    entry.update(done=True, found=found)
                     self._ahead_ready.notify_all()
         finally:
             for tensor, event in buffers:
                 event.synchronize()
                 unlock_host(tensor)
             with self._ahead_ready:
-                for entry in self._ahead.values():
+                for _, _, entry in planned:
                     entry["done"] = True
                 self._ahead_ready.notify_all()
 
