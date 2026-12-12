@@ -248,7 +248,11 @@ class _Part:
         out = memoryview(self.owner.memory.host_tensor(self._mapping.address, nbytes).numpy())
         # in pieces read at once (crit_plugins.files.read_into): one read after another filled it at about 1 GB/s
         read_into([(path, offset, rows * self.row_bytes) for path, offset, rows in files], out)
-        self._view(nbytes, read_only=False)
+        if self.device.type != "cuda":
+            self._view(nbytes, read_only=False)
+            return
+        self.rows_count, self.mode = nbytes // self.row_bytes, "mapped"
+        self._register_later(self._mapping.address, self._mapping.size, False, 0, nbytes)
 
     def _file_resident(self, path, offset, rows):
         """The rows in the file's own pages, mapped read-only, faulted in at once (host_memory.populate) and
@@ -271,24 +275,33 @@ class _Part:
             mapping.close()
             raise
         self._mapping, self._host_at, self.rows_count, self.mode = mapping, mapping.address + first, rows, "mapped"
-        device = self.device
+        self._register_later(mapping.address + first, size, True, offset - first, nbytes,
+                             before=lambda: memory.populate(mapping.address + first, size))
+        return True
 
-        def register():   # beside the rest of the load (ctypes lets the GIL go): seconds for tens of GB
+    def _register_later(self, address, size, read_only, at, nbytes, before=None):
+        """Registers [address, address + size) for the device on a thread beside the rest of the load (ctypes lets
+        the GIL go; seconds for tens of GB), the rows the `nbytes` from `at` in it; rows_u8 joins it where the rows
+        are first used and raises what failed there."""
+        import threading
+        memory, device = self.owner.memory, self.device
+        read_only = read_only and memory.read_only_supported(device.index or 0)
+
+        def register():
             try:
                 import torch
                 torch.cuda.set_device(device.index or 0)
-                memory.populate(mapping.address + first, size)
-                self._registered = memory.register(mapping.address + first, size, read_only=True)
-                view = memory.device_tensor(self._registered + (offset - first), nbytes, device)
-                self._rows_u8 = view.view(rows, self.row_bytes)
+                if before is not None:
+                    before()
+                self._registered = memory.register(address, size, read_only=read_only)
+                view = memory.device_tensor(self._registered + at, nbytes, device)
+                self._rows_u8 = view.view(nbytes // self.row_bytes, self.row_bytes)
             except BaseException as error:  # noqa: BLE001 - raised where the rows are first used
                 thread.failure = error
-        import threading
         thread = threading.Thread(target=register, name="crit table registration", daemon=True)
         thread.failure = None
         self._pending = thread
         thread.start()
-        return True
 
     def _view(self, nbytes, read_only):
         memory = self.owner.memory
