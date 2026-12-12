@@ -878,6 +878,15 @@ class ComposedModel(Shape):
                 items.append(found)
         return ahead(items) if items else 0
 
+    def experts_prefix(self, layer):
+        """The prefix of decoder layer `layer`'s routed experts in the checkpoint, or None where it is no routed layer
+        of the decoder (an experts block reads the next layer's ahead: Checkpoint.hold_next)."""
+        if not 0 <= layer < len(self.kinds) or layer not in self.expert_ids:
+            return None
+        made, prefix, spec = self._ffn_block(layer, self.layer_prefix(layer))
+        found = getattr(made, "experts_prefix", None)
+        return found(prefix, spec) if callable(found) else None
+
     def _ffn(self, layer, p, routed=None):
         made, prefix, spec = self._ffn_block(layer, p, routed)
         block = made(self, layer, prefix, spec)

@@ -35,6 +35,12 @@ def _uncache(path):
         os.close(fd)
 
 
+def _host_buffer(size):
+    """Anonymous host memory of `size` bytes, page aligned (Core's direct reads need it)."""
+    import mmap
+    return mmap.mmap(-1, size)
+
+
 def _read_hint(path):
     """The names a prefetch hint keeps (Checkpoint._hint_path), or None where there is none that reads."""
     try:
@@ -74,6 +80,7 @@ class Checkpoint:
         self.folder = model = Path(model)
         self.headers, self.files = {}, {}
         self._held, self._buffer, self._reads = {}, None, {}   # hold(): {name: its offset in the buffer}, shard reads
+        self._ahead, self._spare = None, None   # hold_next()'s read in flight; a buffer of the checkpoint's not in use
         # prefetch(): {name: its offset in the memory}, the memory, whether it is locked with the driver
         self._fetched, self._prefetched, self._locked = {}, None, False
         self._wanted, self._used, self._hint = frozenset(), set(), None   # prefetch()'s names, those read, its hint
@@ -245,17 +252,63 @@ class Checkpoint:
         copy of a shard is dropped at the shard's first hold (whatever read it before: a hash of the model's files):
         the bytes are read past it from now on. Returns the bytes held; 0, and the mappings serve as before, where
         no tensor has the prefix."""
-        import mmap
-        from crit_plugins.host import current
+        ahead, self._ahead = self._ahead, None
+        if ahead is not None:   # hold_next()'s read: taken where it read this prefix, else waited for and let go
+            ahead["thread"].join()
+            if ahead["prefix"] == prefix and "failure" not in ahead:
+                self._spare, self._buffer = self._buffer, ahead["buffer"]
+                self._held = ahead["held"]
+                return ahead["bytes"]
+            self._spare = ahead["buffer"]
         self.release()
-        spans, held = {}, 0
+        planned = self._hold_plan(prefix)
+        if planned is None:
+            return 0
+        plan, size, held, nbytes = planned
+        if self._buffer is None or len(self._buffer) < size:
+            self._buffer = _host_buffer(size)
+        self._held = self._hold_read(plan, held, self._buffer)
+        return nbytes
+
+    def hold_next(self, prefix):
+        """Starts hold(prefix)'s read on a thread, into memory of the checkpoint's own beside the bytes held now: the
+        next hold() of the same prefix takes it (waiting for it where it is not done), so a layer's experts come off
+        the drive while the layer before them is packed. Another hold() lets it go."""
+        import threading
+        if self._ahead is not None:
+            self._ahead["thread"].join()
+            self._spare = self._ahead["buffer"]
+            self._ahead = None
+        planned = self._hold_plan(prefix)
+        if planned is None:
+            return
+        plan, size, held, nbytes = planned
+        buffer = self._spare if self._spare is not None and len(self._spare) >= size else _host_buffer(size)
+        self._spare = None
+        ahead = {"prefix": prefix, "buffer": buffer, "bytes": nbytes}
+
+        def read():
+            try:
+                ahead["held"] = self._hold_read(plan, held, buffer)
+            except BaseException as failure:  # noqa: BLE001 - hold() reads it again itself
+                ahead["failure"] = failure
+        ahead["thread"] = threading.Thread(target=read, name="model-template-hold", daemon=True)
+        self._ahead = ahead
+        ahead["thread"].start()
+
+    def _hold_plan(self, prefix):
+        """(plan, buffer size, {name: (shard, range, offset in it)}, the tensors' bytes) of hold(prefix)'s read, the
+        shards' readers made (on the calling thread: Core's host is the engine's); None where no tensor has the
+        prefix."""
+        from crit_plugins.host import current
+        spans, nbytes = {}, 0
         for name, info in self.headers.items():
             if name.startswith(prefix) and info.nbytes:
                 spans.setdefault(str(info.shard), []).append((info.data_begin, info.data_end, name))
-                held += info.nbytes
+                nbytes += info.nbytes
         if not spans:
-            return 0
-        plan, size = [], 0   # (shard, file offset, bytes, buffer offset) of each merged range, whole blocks
+            return None
+        plan, size, held = [], 0, {}   # (shard, file offset, bytes, buffer offset) of each merged range, whole blocks
         for path, found in sorted(spans.items()):
             limit, merged = Path(path).stat().st_size, []
             for first, end, name in sorted(found):
@@ -269,36 +322,41 @@ class Checkpoint:
                 while merged[at][1] < end:
                     at += 1
                 # the buffer offset of merged range `at` is known once the plan has it: its place in this shard's
-                self._held[name] = (path, at, first - merged[at][0])
+                held[name] = (path, at, first - merged[at][0])
             for index, (first, end) in enumerate(merged):
                 plan.append((path, index, first, end - first, size))
                 size += -(-(end - first) // BLOCK) * BLOCK
-        if self._buffer is None or len(self._buffer) < size:
-            self._buffer = mmap.mmap(-1, size)
-        view, where = memoryview(self._buffer), {}
-        for path, index, first, nbytes, at in plan:
-            where[path, index] = at
+        for path in {path for path, *_ in plan}:
             if path not in self._reads:
                 self._reads[path] = current().reads("model-template", path, depth=8, direct=True)
                 _uncache(path)
+        return plan, size, held, nbytes
+
+    def _hold_read(self, plan, held, buffer):
+        """The plan's ranges read into `buffer`; returns {name: its offset in the buffer}."""
+        view, where = memoryview(buffer), {}
+        for path, index, first, nbytes, at in plan:
+            where[path, index] = at
         for path in sorted({path for path, *_ in plan}):   # a shard's ranges together, in pieces a reader takes whole
             self._reads[path].read([(first + done, view[at + done:at + done + min(PIECE, nbytes - done)])
                                     for shard, _, first, nbytes, at in plan if shard == path
                                     for done in range(0, nbytes, PIECE)])
         view.release()
-        self._held = {name: where[path, index] + inside for name, (path, index, inside) in self._held.items()}
-        return held
+        return {name: where[path, index] + inside for name, (path, index, inside) in held.items()}
 
     def release(self):
         """Ends hold(): get() reads the shards' mappings again. The memory stays for the next hold()."""
         self._held = {}
 
     def close(self):
+        if self._ahead is not None:
+            self._ahead["thread"].join()
+            self._ahead = None
         self.release()
         self.drop_prefetched()
         for reads in self._reads.values():
             reads.close()
-        self._reads, self._buffer = {}, None
+        self._reads, self._buffer, self._spare = {}, None, None
         self.files.clear()
 
 

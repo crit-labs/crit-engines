@@ -97,13 +97,18 @@ class MoE:
                 self.shared = SwiGLU(m, layer, prefix + name, {})
         if m.matrices.has(prefix + "shared_expert_gate"):
             self.shared_gate = m.matrices.load([prefix + "shared_expert_gate"], "shared_gate")
-        self.prefix = prefix + spec.get("experts", "experts.")
+        self.prefix = self.experts_prefix(prefix, spec)
         # A gate_up stack that keeps each gate row beside its up row (the spec's gate_up: interleaved)
         self.interleaved = spec.get("gate_up") == "interleaved"
         # The routing weights at the hidden dtype, as most references round them, or FP32 (the spec's weights)
         self.fp32_weights = spec.get("weights") == "fp32"
         self.reads = [self.router] + (self.shared.reads if self.shared is not None else []) + \
             ([self.shared_gate] if self.shared_gate is not None else [])
+
+    @staticmethod
+    def experts_prefix(prefix, spec):
+        """The checkpoint prefix of the routed experts of the layer whose FFN block reads `prefix` by `spec`."""
+        return prefix + spec.get("experts", "experts.")
 
     @staticmethod
     def ahead(m, layer, prefix, spec):
@@ -113,7 +118,7 @@ class MoE:
         if layer not in m.expert_ids:
             return None
         device = "cpu" if getattr(m.experts, "host_loads", False) else m.device
-        key = _kept_key(m, layer, prefix + spec.get("experts", "experts."), moe_count(m),
+        key = _kept_key(m, layer, MoE.experts_prefix(prefix, spec), moe_count(m),
                         spec.get("gate_up") == "interleaved", device)
         return None if key is None else (m.expert_ids[layer], key)
 
@@ -138,6 +143,12 @@ class MoE:
         hold = getattr(m.ck, "hold", None)
         if hold is not None:   # the layer's experts, read once and packed elsewhere: past the page cache, at once
             hold(self.prefix)
+            # the next layer's experts read from the drive while this layer's pack: a load that packs one layer
+            # (its stores not kept, or kept by other code) packs them all, as a rule
+            following = getattr(m, "experts_prefix", None)
+            after = following(self.layer + 1) if callable(following) else None
+            if after is not None and hasattr(m.ck, "hold_next"):
+                m.ck.hold_next(after)
         before = getattr(m, "draft_experts", None)
         # An experts plugin that packs host tensors for its device's store (packs_on_host: grouped-experts) is given
         # the target layers' experts on the host, and sends each layer's store across whole; a draft layer's experts,
