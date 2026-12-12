@@ -163,6 +163,8 @@ class _PythonReader:
 E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0)
 FORMATS = (None, "nvfp4", "fp8", "fp8:row")   # and "gguf:<TYPE>" (gguf_type)
 ENCODED_VERSION = 1   # of the files a re-encoded table is cached in: another version is another file
+JOINED_VERSION = 1    # of the file a resident table's rows are joined into in the host's cache (_Part._joined)
+JOIN_PIECE = 64 << 20
 
 
 def gguf_type(format):
@@ -226,12 +228,61 @@ class _Part:
         memory of their own."""
         if len(files) == 1 and self._file_resident(*files[0]):
             return
+        joined = self._joined(files)   # rows spread over files and spans: joined once into one file of the cache
+        if joined is not None and self._file_resident(joined, 0, sum(rows for _, _, rows in files)):
+            return
         nbytes = sum(rows * self.row_bytes for _, _, rows in files)
         self._mapping = self.owner._need_memory().map_anonymous(nbytes)
         out = memoryview(self.owner.memory.host_tensor(self._mapping.address, nbytes).numpy())
         # in pieces read at once (crit_plugins.files.read_into): one read after another filled it at about 1 GB/s
         read_into([(path, offset, rows * self.row_bytes) for path, offset, rows in files], out)
         self._view(nbytes, read_only=False)
+
+    def _joined(self, files):
+        """The rows of `files` ([(path, offset, rows)]) as one file of the host's cache (the owner's `cache`), written
+        once and reopened by later loads while the files are unchanged, within crit_plugins.disk_cache's cap and
+        free-space floor; None where there is no cache, no CUDA device, or it cannot be written. A table stored in
+        pieces (Qwen4-35B-A3B's n-gram rows: 128 tensors over five files) is then served from one file's pages too."""
+        cache = getattr(self.owner, "cache", None)
+        if cache is None or self.device.type != "cuda" or os.name == "nt":
+            return None
+        import hashlib
+        import json
+        from pathlib import Path
+        from crit_plugins import disk_cache
+        identity = [[str(Path(p).resolve()), int(o), int(r), os.stat(p).st_size, os.stat(p).st_mtime_ns]
+                    for p, o, r in files] + [self.row_bytes, JOINED_VERSION]
+        path = Path(cache) / f"rows-{hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]}.bin"
+        nbytes = sum(rows for _, _, rows in files) * self.row_bytes
+        try:
+            if path.is_file() and path.stat().st_size == nbytes:
+                disk_cache.touch(path, [])
+                return str(path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            admitted, _ = disk_cache.admit(path, nbytes, [])
+            if not admitted:
+                return None
+            part = path.with_suffix(f".{os.getpid()}.part")
+            with open(part, "wb") as out:
+                for source, offset, rows in files:
+                    with open(source, "rb") as handle:
+                        handle.seek(offset)
+                        left = rows * self.row_bytes
+                        while left:
+                            piece = handle.read(min(left, JOIN_PIECE))
+                            if not piece:
+                                raise OSError(f"{source} ends before its rows do")
+                            out.write(piece)
+                            left -= len(piece)
+            os.replace(part, path)
+        except OSError:
+            try:
+                part.unlink()
+            except (OSError, UnboundLocalError):
+                pass
+            disk_cache.forget(path)
+            return None
+        return str(path)
 
     def _file_resident(self, path, offset, rows):
         """The rows in the file's own pages, mapped read-only, faulted in at once (host_memory.populate) and
