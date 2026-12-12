@@ -37,6 +37,28 @@ def _code_digest():
 _CODE = [None]
 
 
+def moe_count(m):
+    """The routed experts a layer of the model has (its config's)."""
+    return m.config.moe.experts
+
+
+def _kept_key(m, layer, prefix, count, interleaved, device):
+    """What a layer's store is packed from, for an experts plugin that keeps stores: the stored tensors (each one's
+    file, size, change time and span: Checkpoint.identity), how they are read (the format the slot asks of a draft
+    layer, interleaved gate/up) and the code that reads them; None where the plugin keeps none, it packs on the host
+    or the checkpoint cannot say (a GGUF)."""
+    identity = getattr(m.ck, "identity", None)
+    if (device == "cpu" or identity is None or getattr(m.experts, "restore", None) is None
+            or getattr(m.experts, "keep", None) is None):
+        return None
+    tensors = identity(prefix)
+    if not tensors:
+        return None
+    return {"tensors": tensors, "count": count, "interleaved": interleaved,
+            "want": m.expert_format if layer == m.layers else None,
+            "experts": sorted(m.parts.facts("experts")), "code": _code_digest()}
+
+
 def router_rule(moe, defaults=None):
     """The routing rule a checkpoint's config states, in topk-router's option names; defaults: what the family's
     reference assumes where config.json is silent (the layout's `defaults`: norm_topk_prob)."""
@@ -83,6 +105,18 @@ class MoE:
         self.reads = [self.router] + (self.shared.reads if self.shared is not None else []) + \
             ([self.shared_gate] if self.shared_gate is not None else [])
 
+    @staticmethod
+    def ahead(m, layer, prefix, spec):
+        """(the layer's experts slot id, the key its kept store has) for an experts plugin that restores stores, before
+        the layer's block is made, so the plugin can read the stores ahead of the loads (restore_ahead); None where
+        load_experts would not restore one."""
+        if layer not in m.expert_ids:
+            return None
+        device = "cpu" if getattr(m.experts, "host_loads", False) else m.device
+        key = _kept_key(m, layer, prefix + spec.get("experts", "experts."), moe_count(m),
+                        spec.get("gate_up") == "interleaved", device)
+        return None if key is None else (m.expert_ids[layer], key)
+
     def load_experts(self):
         """Every routed expert of the layer into the experts slot: per-expert matrices, or a fused gate_up_proj
         [experts][2 * inter][hidden] and down_proj [experts][hidden][inter]."""
@@ -116,21 +150,7 @@ class MoE:
                                             "decoded": self.layer in getattr(m, "experts_decoded", ())})
 
     def _kept_key(self, device):
-        """What the layer's store is packed from, for an experts plugin that keeps stores: the stored tensors (each
-        one's file, size, change time and span: Checkpoint.identity), how they are read (the format the slot asks of a
-        draft layer, interleaved gate/up) and the code that reads them; None where the plugin keeps none, it packs on
-        the host or the checkpoint cannot say (a GGUF)."""
-        m = self.m
-        identity = getattr(m.ck, "identity", None)
-        if (device == "cpu" or identity is None or getattr(m.experts, "restore", None) is None
-                or getattr(m.experts, "keep", None) is None):
-            return None
-        tensors = identity(self.prefix)
-        if not tensors:
-            return None
-        return {"tensors": tensors, "count": self.count, "interleaved": self.interleaved,
-                "want": m.expert_format if self.layer == m.layers else None,
-                "experts": sorted(m.parts.facts("experts")), "code": _code_digest()}
+        return _kept_key(self.m, self.layer, self.prefix, self.count, self.interleaved, device)
 
     def _load_experts(self, device):
         m, torch = self.m, self.m.torch

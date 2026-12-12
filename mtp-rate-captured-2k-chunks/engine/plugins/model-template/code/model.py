@@ -558,6 +558,7 @@ class ComposedModel(Shape):
                         None) if linear else None
         self.geometry = geometry(self) if geometry else None
         self.decoder = []
+        self.experts_ahead = self._restore_ahead()
         for i, kind in enumerate(self.kinds):
             p = self.layer_prefix(i)
             before = [self._block(spec["block"])(self, i, p + spec.get("prefix", ""), spec) for spec in self._before(i)]
@@ -850,14 +851,36 @@ class ComposedModel(Shape):
         spec = self._layer_spec(layer)
         return self._block(spec["block"])(self, layer, p + spec.get("prefix", ""), spec)
 
-    def _ffn(self, layer, p, routed=None):
+    def _ffn_block(self, layer, p, routed=None):
+        """(the FFN block's class of the layer, the prefix it reads, its spec): the layout's block, auto the routed
+        one (moe) for a routed layer and the dense one (swiglu) for another."""
         spec = dict(self.layout.get("ffn") or {"block": "auto"})
         name = spec.get("block", "auto")
-        if name == "auto":   # the layout's block for a routed layer (moe) and for a dense one (swiglu)
+        if name == "auto":
             name = (spec.get("routed", "moe") if (layer in self.routed if routed is None else routed)
                     else spec.get("dense", "swiglu"))
         made = self._block(name)
-        block = made(self, layer, p if getattr(made, "at_layer", False) else p + spec.get("prefix", "mlp."), spec)
+        return made, p if getattr(made, "at_layer", False) else p + spec.get("prefix", "mlp."), spec
+
+    def _restore_ahead(self):
+        """Hand an experts plugin that reads its kept stores ahead (restore_ahead: grouped-experts) every decoder
+        layer's store key, in the order the layers load, so the stores cross to the device while the trunk loads."""
+        ahead = getattr(self.experts, "restore_ahead", None)
+        if ahead is None or self.offload:
+            return 0
+        items, seen = [], set()
+        for i in range(len(self.kinds)):
+            made, prefix, spec = self._ffn_block(i, self.layer_prefix(i))
+            plan = getattr(made, "ahead", None)
+            found = plan(self, i, prefix, spec) if callable(plan) else None
+            if found is not None and found[0] not in seen:
+                seen.add(found[0])
+                items.append(found)
+        return ahead(items) if items else 0
+
+    def _ffn(self, layer, p, routed=None):
+        made, prefix, spec = self._ffn_block(layer, p, routed)
+        block = made(self, layer, prefix, spec)
         if callable(getattr(block, "load_experts", None)):   # a block of routed experts (moe's)
             loaded = self.__dict__.setdefault("_experts_loaded", set())   # a looped layer's experts: once
             if block.slot not in loaded and not (self.offload and getattr(self.experts, "complete", False)):

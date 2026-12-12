@@ -34,6 +34,30 @@ PLAN_BYTES = 40              # a route's plan temporaries above 1,024 routes (so
 KNOWN = tuple(f for f in bundles.FORMATS if f != "int4_zp") + ("int4_zp:<group>",)
 
 
+# The code a kept store's bytes come from, hashed into its name (_store_code): the bundles' layout and packing
+# (code/bundles.py) and the methods that load, pack, stack and write a layer's bundles. The rest of the plugin (its
+# kernels, its forward calls) does not change a store's bytes, so a change there reopens the stores as they are.
+STORE_FORMAT = 2
+STORE_METHODS = ("pack", "_refuse", "_declare", "load", "_own", "keep", "_restored")
+_STORE_CODE = []
+
+
+def _store_code():
+    """The code a kept store is made by (STORE_FORMAT, code/bundles.py, the STORE_METHODS of GroupedExperts as
+    written in plugin.py), read once a process."""
+    if not _STORE_CODE:
+        import ast
+        text = (HERE / "plugin.py").read_text(encoding="utf-8")
+        cls = next(node for node in ast.parse(text).body
+                   if isinstance(node, ast.ClassDef) and node.name == "GroupedExperts")
+        methods = {node.name: ast.get_source_segment(text, node) for node in cls.body
+                   if isinstance(node, ast.FunctionDef) and node.name in STORE_METHODS}
+        _STORE_CODE.append(json.dumps({"format": STORE_FORMAT, "methods": methods,
+                                       "bundles": (HERE / "code" / "bundles.py").read_text(encoding="utf-8")},
+                                      sort_keys=True).encode("utf-8"))
+    return _STORE_CODE[0]
+
+
 def check_routes(x, ids, weights):
     if len(ids) != len(x) or len(weights) != len(x):
         raise ValueError("one ids row and one weights row per token")
@@ -90,6 +114,8 @@ class GroupedExperts:
         self.cache = getattr(context, "cache", None)
         self.kept = {}           # layer -> how its store came: "restored" from the cache, "kept" into it, or why not
         self._staging = []       # restore()'s host buffers, locked with the driver: [tensor, event] two at most
+        # restore_ahead()'s reads: layer -> {"path", "done", "found": {"meta", "store", "event"} or None}
+        self._ahead, self._ahead_ready, self._ahead_thread = {}, None, None
         self.layers = {}         # layer -> {"format", "bytes", "bundles": {expert: uint8}, "store", "captured"}
         self.workspaces = {}
         self.prompt_shapes = []  # evictable prompt-sized workspace keys, oldest first
@@ -285,20 +311,123 @@ class GroupedExperts:
             return None
         import hashlib
         h = hashlib.sha256(json.dumps(key, sort_keys=True, default=str).encode())
-        # this plugin's code, its bundles' layout and packing among it
-        for path in [HERE / "plugin.py"] + sorted((HERE / "code").rglob("*.py")):
-            if "__pycache__" not in path.parts:
-                h.update(path.relative_to(HERE).as_posix().encode() + path.read_bytes())
+        h.update(_store_code())   # this plugin's code, its bundles' layout and packing among it
         h.update(json.dumps({"activation": self.activation, "activations": self.activations}, sort_keys=True).encode())
         return Path(self.cache) / "grouped-experts" / f"{h.hexdigest()[:32]}.store"
+
+    def restore_ahead(self, items):
+        """Start reading the kept stores of `items` ([(layer, key)], in the order the model restores them) into the
+        device on a thread of their own: a layer's file is read into locked host memory while the layer before it
+        crosses the link on a stream of the thread's, and restore(layer, key) takes the layer's store as read (waiting
+        for it where it is not there yet), so the model's other loads go on meanwhile instead of after each read.
+        Returns how many layers were started: none without a cache folder or a CUDA device."""
+        import threading
+        import torch
+        if not self.cache or not self._cuda() or self.device is None or torch.device(self.device).type != "cuda":
+            return 0
+        planned = [(layer, path) for layer, key in items for path in [self._kept_path(key)]
+                   if path is not None and layer not in self.layers and layer not in self._ahead]
+        if not planned:
+            return 0
+        self._ahead_ready = self._ahead_ready or threading.Condition()
+        for layer, path in planned:
+            self._ahead[layer] = {"path": path, "done": False, "found": None}
+        index = torch.device(self.device).index
+        self._ahead_thread = threading.Thread(target=self._read_ahead, name="grouped-experts-restore", daemon=True,
+                                              args=(planned, torch.cuda.current_device() if index is None else index))
+        self._ahead_thread.start()
+        return len(planned)
+
+    def _read_ahead(self, planned, index):
+        """restore_ahead()'s thread: each layer's store read and sent to the device in turn, through two locked host
+        buffers (the older one reused once its copy is done); a layer that does not read whole is left to restore()."""
+        import torch
+        from crit_plugins.files import read_into
+        from crit_plugins.memory import lock_host, unlock_host
+        torch.cuda.set_device(index)
+        device, stream, buffers = torch.device("cuda", index), torch.cuda.Stream(index), []
+        try:
+            for layer, path in planned:
+                found = None
+                try:
+                    meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
+                    size = meta["experts"] * meta["bytes"]
+                    if path.stat().st_size != size:
+                        raise ValueError("size")
+                    entry = buffers.pop(0) if len(buffers) == 2 else None
+                    if entry is not None:
+                        entry[1].synchronize()
+                        if entry[0].numel() < size:
+                            unlock_host(entry[0])
+                            entry = None
+                    if entry is None:
+                        tensor = torch.empty(size, dtype=torch.uint8)
+                        if not lock_host(tensor):
+                            raise ValueError("no locked host memory")
+                        entry = [tensor, torch.cuda.Event()]
+                    buffers.append(entry)
+                    host = entry[0][:size]
+                    read_into([(str(path), 0, size)], host.numpy())
+                    with torch.cuda.stream(stream):
+                        store = torch.empty(size, dtype=torch.uint8, device=device)
+                        store.copy_(host, non_blocking=True)
+                        entry[1].record(stream)
+                    found = {"meta": meta, "store": store, "event": entry[1]}
+                except (OSError, ValueError, KeyError, RuntimeError):
+                    found = None
+                with self._ahead_ready:
+                    if layer in self._ahead:
+                        self._ahead[layer].update(done=True, found=found)
+                    self._ahead_ready.notify_all()
+        finally:
+            for tensor, event in buffers:
+                event.synchronize()
+                unlock_host(tensor)
+            with self._ahead_ready:
+                for entry in self._ahead.values():
+                    entry["done"] = True
+                self._ahead_ready.notify_all()
+
+    def _taken_ahead(self, layer, path):
+        """restore_ahead()'s store of the layer read from `path`, waited for and ready on the current stream:
+        (meta, store), or None where none was read ahead for it."""
+        ahead = self._ahead.pop(layer, None)
+        if ahead is None:
+            return None
+        with self._ahead_ready:
+            while not ahead["done"]:
+                self._ahead_ready.wait()
+        found = ahead["found"]
+        if found is None or ahead["path"] != path:
+            return None
+        import torch
+        current = torch.cuda.current_stream(found["store"].device)
+        current.wait_event(found["event"])
+        found["store"].record_stream(current)
+        return found["meta"], found["store"]
+
+    def close(self):
+        """The reads ahead end before the plugin goes: their thread is waited for, their stores dropped."""
+        thread, self._ahead_thread = self._ahead_thread, None
+        if thread is not None:
+            thread.join()
+        self._ahead = {}
 
     def restore(self, layer, key):
         """The layer's store as keep() wrote it for `key` (what the model read the layer's experts from), read into the
         device; returns the facts keep() was given with it, or None where none is kept (no cache, another key, or a
-        file that does not read whole), and the model then loads the layer's experts."""
+        file that does not read whole), and the model then loads the layer's experts. A store restore_ahead() read
+        is taken as it read it."""
         path = self._kept_path(key)
         if path is None or layer in self.layers:
             return None
+        ahead = self._taken_ahead(layer, path) if self._ahead else None
+        if ahead is not None:
+            meta, store = ahead
+            for other, found in self.layers.items():   # as a new layer's first load: the layers before it become stores
+                if found["store"] is None and found["bundles"]:
+                    self._own(other)
+            return self._restored(layer, path, meta, store.view(meta["experts"], meta["bytes"]))
         try:
             meta = json.loads(path.with_suffix(".json").read_text(encoding="utf-8"))
             if path.stat().st_size != meta["experts"] * meta["bytes"]:
@@ -325,7 +454,9 @@ class GroupedExperts:
             store = device
         elif self.device is not None:
             store = store.to(self.device)
-        store = store.view(meta["experts"], meta["bytes"])
+        return self._restored(layer, path, meta, store.view(meta["experts"], meta["bytes"]))
+
+    def _restored(self, layer, path, meta, store):
         if meta.get("declared") is not None:
             self._declare(layer, bool(meta["declared"]))
         self.layers[layer] = {"format": meta["format"], "bytes": meta["bytes"], "store": store, "captured": False,
