@@ -533,6 +533,13 @@ class ComposedModel(Shape):
             raise ValueError("model-template keeps every weight, the KV and the states on the device (routed experts "
                              "off it through an experts plugin that places them: expert-offload)")
 
+        # -- the weights read once, at once (Checkpoint.prefetch): every kept tensor but the routed experts (their
+        # block reads them, or restores its packed store) and the token embeddings a placement reads in place
+        prefetch = getattr(ck, "prefetch", None)
+        if prefetch is not None:
+            prefetch([n for n in kept if not n.startswith(tuple(experts_prefixes))
+                      and not (self.embed_plan.startswith("tables.") and n == embed_name)])
+
         # -- the embedding rows (first, while the device has the room for the table in transit) ------------------------
         self.embed = self._embedding(embed_name)
 
@@ -578,6 +585,9 @@ class ComposedModel(Shape):
             self.feature_head = self.draft_block.head(taps, self.concurrency, self.width, self.draft_tokens,
                                                       lambda c: c.get(head_name + ".weight", "cpu")[:self.vocabulary])
             self.draft_bytes = self.draft_block.weight_bytes(ck, self.vocabulary)
+
+        if prefetch is not None:
+            ck.drop_prefetched()
 
         # -- the pools -------------------------------------------------------------------------------------------------
         kv = parts["kv_cache"]

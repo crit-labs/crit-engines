@@ -50,6 +50,7 @@ class Checkpoint:
         self.folder = model = Path(model)
         self.headers, self.files = {}, {}
         self._held, self._buffer, self._reads = {}, None, {}   # hold(): {name: its offset in the buffer}, shard reads
+        self._fetched, self._prefetched = {}, None   # prefetch(): {name: its offset in the memory}, the memory
         listed = set()
         if (model / INDEX_NAME).is_file():
             found = inspect_model(model / INDEX_NAME, header_only=True)
@@ -111,7 +112,54 @@ class Checkpoint:
             dtype = getattr(torch, DTYPES[info.dtype])
             flat = torch.frombuffer(self._buffer, dtype=torch.uint8, count=info.nbytes, offset=at)
             return flat.clone().view(dtype).reshape(tuple(info.shape)).to(device)
+        at = self._fetched.get(name)
+        if at is not None:   # prefetched (prefetch()): copied once more for the host, else straight to the device
+            import torch
+            dtype = getattr(torch, DTYPES[info.dtype])
+            flat = self._prefetched[at:at + info.nbytes]
+            if at % dtype.itemsize:   # a tensor off its element alignment in the file
+                flat = flat.clone()
+            flat = flat.view(dtype).reshape(tuple(info.shape))
+            return flat.clone() if torch.device(device).type == "cpu" else flat.to(device)
         return self.files[str(info.shard)].get_tensor(self.stored_names.get(name, name)).to(device)
+
+    def prefetch(self, names, gap=1 << 20):
+        """Reads the tensors `names` into host memory of the checkpoint's own at once, in pieces several at a time
+        (crit_plugins.files.read_into), and serves get() of them from it until drop_prefetched(). A model's trunk
+        (its attention, recurrences, norms, shared experts: every weight but the routed experts and the tables kept off
+        the device) is thousands of tensors read one at a time through the shards' mappings otherwise, a page a fault:
+        7 GB of Qwen4-35B-A3B's at about 0.5 GB/s. Tensors less than `gap` bytes apart in a shard are read as one
+        range, the bytes between them too. Each tensor keeps its file offset's alignment. Returns the bytes read."""
+        import torch
+        from crit_plugins.files import read_into
+        self.drop_prefetched()
+        spans = {}
+        for name in names:
+            info = self.headers[name]
+            if info.nbytes:
+                spans.setdefault(str(info.shard), []).append((info.data_begin, info.data_end, name))
+        plan, where, size = [], {}, 0
+        for path, found in sorted(spans.items()):
+            merged = []
+            for first, end, name in sorted(found):
+                if merged and first <= merged[-1][1] + gap:
+                    merged[-1][1] = max(merged[-1][1], end)
+                else:
+                    merged.append([first, end, []])
+                merged[-1][2].append((name, first))
+            for first, end, members in merged:
+                size = -(-size // 64) * 64 + first % 64   # the range at its file offset's alignment
+                plan.append((path, first, end - first, size))
+                where.update({name: size + begin - first for name, begin in members})
+                size += end - first
+        self._prefetched = torch.empty(size, dtype=torch.uint8)
+        read_into(plan, self._prefetched.numpy())
+        self._fetched = where
+        return sum(span[2] for span in plan)
+
+    def drop_prefetched(self):
+        """Ends prefetch(): get() reads the shards' mappings again, and the memory goes."""
+        self._fetched, self._prefetched = {}, None
 
     def hold(self, prefix):
         """Reads the bytes of every tensor named `prefix`... into memory of the checkpoint's own, past the OS's page
@@ -173,6 +221,7 @@ class Checkpoint:
 
     def close(self):
         self.release()
+        self.drop_prefetched()
         for reads in self._reads.values():
             reads.close()
         self._reads, self._buffer = {}, None
