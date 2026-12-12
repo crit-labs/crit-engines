@@ -35,6 +35,29 @@ def _uncache(path):
         os.close(fd)
 
 
+def _read_hint(path):
+    """The names a prefetch hint keeps (Checkpoint._hint_path), or None where there is none that reads."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8")) if path is not None else None
+    except (OSError, ValueError):
+        return None
+    return frozenset(found["read"]) if isinstance(found, dict) and isinstance(found.get("read"), list) else None
+
+
+def _write_hint(path, names):
+    """Keeps `names` as the hint at `path`, where it differs (written whole or not at all)."""
+    names = sorted(names)
+    if _read_hint(path) == frozenset(names):
+        return
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+        temporary.write_text(json.dumps({"read": names}), encoding="utf-8")
+        temporary.replace(path)
+    except OSError:
+        pass
+
+
 class Checkpoint:
     """The checkpoint's safetensors headers ({name: TensorInfo}) and its tensors read one at a time onto a device:
     the shards its index names (model.safetensors.index.json: wherever it keeps them, a tensors/ subfolder too) and
@@ -53,6 +76,7 @@ class Checkpoint:
         self._held, self._buffer, self._reads = {}, None, {}   # hold(): {name: its offset in the buffer}, shard reads
         # prefetch(): {name: its offset in the memory}, the memory, whether it is locked with the driver
         self._fetched, self._prefetched, self._locked = {}, None, False
+        self._wanted, self._used, self._hint = frozenset(), set(), None   # prefetch()'s names, those read, its hint
         listed = set()
         if (model / INDEX_NAME).is_file():
             found = inspect_model(model / INDEX_NAME, header_only=True, reuse=True)
@@ -127,6 +151,8 @@ class Checkpoint:
             dtype = getattr(torch, DTYPES[info.dtype])
             flat = torch.frombuffer(self._buffer, dtype=torch.uint8, count=info.nbytes, offset=at)
             return flat.clone().view(dtype).reshape(tuple(info.shape)).to(device)
+        if name in self._wanted:   # a name prefetch() was asked for, read now: the next load's hint keeps it
+            self._used.add(name)
         at = self._fetched.get(name)
         if at is not None:   # prefetched (prefetch()): copied once more for the host, else straight to the device
             import torch
@@ -153,6 +179,11 @@ class Checkpoint:
         from crit_plugins.files import read_into
         from crit_plugins.memory import lock_host
         self.drop_prefetched()
+        self._wanted, self._used = frozenset(names), set()
+        self._hint = self._hint_path(names)
+        hinted = _read_hint(self._hint)
+        if hinted is not None:   # the names an earlier load of the same tensors read: the rest stay where they are
+            names = [name for name in names if name in hinted]
         spans = {}
         for name in names:
             info = self.headers[name]
@@ -178,9 +209,25 @@ class Checkpoint:
         self._fetched = where
         return sum(span[2] for span in plan)
 
+    def _hint_path(self, names):
+        """Where prefetch() keeps which of `names` a load read (crit's cache), under the tensors' identity: a matrix
+        the projections slot restores from its own cache (a kept re-encoding) is never read, so the next load does
+        not read its gigabytes either. A hint is only that: a name it leaves out is read from the shard's mapping
+        where it is asked for after all, and the hint then takes it again. None where crit's cache is unknown."""
+        try:
+            import hashlib
+            from crit_core import cache_home
+        except ImportError:
+            return None
+        h = hashlib.sha256(json.dumps([str(self.folder.resolve()), self.identity_of(sorted(names))]).encode())
+        return cache_home("model-template", "prefetch") / f"{h.hexdigest()[:32]}.json"
+
     def drop_prefetched(self):
         """Ends prefetch(): get() reads the shards' mappings again, and the memory goes (once the copies from it
-        are done)."""
+        are done). The names the load read are kept as the next load's hint (_hint_path)."""
+        if self._hint is not None and self._wanted:
+            _write_hint(self._hint, self._used)
+        self._wanted, self._used, self._hint = frozenset(), set(), None
         if self._locked:
             import torch
             from crit_plugins.memory import unlock_host
