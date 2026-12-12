@@ -732,7 +732,13 @@ class ComposedModel(Shape):
                                         uses=uses, history=max(self.window_tokens - 1, 0),
                                         pools=[p for k, p in self.pools.items() if k not in self.draft_keys])
             if not self.prompts.problems:
-                self.prompts.prepare()
+                from crit_plugins.rounds import captures
+                if captures() == "background" and self.rounds is not None:
+                    # captured after the load, after the rounds, on their thread: chunks run eager until then
+                    self.rounds.later_work = [lambda bucket=bucket: self.prompts.capture(bucket)
+                                              for bucket in self.prompts.buckets]
+                else:
+                    self.prompts.prepare()
 
     # -- composing -----------------------------------------------------------------------------------------------------
     def _tiers(self, context, options):
