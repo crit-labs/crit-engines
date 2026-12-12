@@ -29,6 +29,7 @@ TENSOR_CORES = {"fp4": (("nvfp4",), "block-scaled FP4 tensor cores (the sm_120 f
                 "fp4-row": (("nvfp4",), "block-scaled FP4 tensor cores (the sm_120 family)"),
                 "fp4-row2": (("nvfp4",), "block-scaled FP4 tensor cores (the sm_120 family)"),
                 "fp8": (("fp8:channel", "fp8:block"), "E4M3 tensor cores (8.9 on)")}
+WRITES_QUEUED = 3            # stores keep() has copied to the host and not yet written, at most
 MAX_ITEMS = 65535            # route items in one kernel call (the kernel's MAX_ITEMS)
 PLAN_BYTES = 40              # a route's plan temporaries above 1,024 routes (sort keys and order, counts)
 KNOWN = tuple(f for f in bundles.FORMATS if f != "int4_zp") + ("int4_zp:<group>",)
@@ -38,7 +39,7 @@ KNOWN = tuple(f for f in bundles.FORMATS if f != "int4_zp") + ("int4_zp:<group>"
 # (code/bundles.py) and the methods that load, pack, stack and write a layer's bundles. The rest of the plugin (its
 # kernels, its forward calls) does not change a store's bytes, so a change there reopens the stores as they are.
 STORE_FORMAT = 2
-STORE_METHODS = ("pack", "_refuse", "_declare", "load", "_own", "keep", "_restored")
+STORE_METHODS = ("pack", "_refuse", "_declare", "load", "_own", "keep", "_write", "_restored")
 _STORE_CODE = []
 
 
@@ -79,6 +80,8 @@ def capturing():
 
 
 class GroupedExperts:
+    packs_on_host = True   # load() packs host tensors on the host; _own sends a layer's store to the device whole
+
     def __init__(self, context, options, parts):
         self.source = parts.get("expert_source")
         from crit_plugins.kernels import quality_mode
@@ -253,7 +256,11 @@ class GroupedExperts:
         first = gate_up[0] if isinstance(gate_up, (tuple, list)) else gate_up
         weight = first.get("weight", first.get("qweight")) if isinstance(first, dict) else first
         device = self.device if self.device is not None else weight.device
-        bundle = bundles.pack(gate_up, down, stored, device, gated=gated(self.activation))
+        # Host tensors for a device's store (packs_on_host) are packed on the host: _own then sends the layer's store
+        # to the device whole, where each expert's dozen tensors crossed the link one at a time.
+        on_host = getattr(weight, "device", None) is not None and weight.device.type == "cpu" and \
+            str(device).startswith("cuda")
+        bundle = bundles.pack(gate_up, down, stored, "cpu" if on_host else device, gated=gated(self.activation))
         if layer not in self.layers:
             # A new layer's first load: the layers loaded before it become their stores now, while the device still
             # has the room for one layer's copy (built at its first forward, the copy would meet the engine's KV).
@@ -291,7 +298,19 @@ class GroupedExperts:
                 missing = sorted(set(range(count)) - set(found))
                 if missing:
                     raise KeyError(f"layer {layer} lacks experts {missing[:8]}")
-                store = torch.stack([found[e] for e in range(count)])
+                rows = [found[e] for e in range(count)]
+                target = device if device is not None else self.device
+                staged = self._stage(count * rows[0].numel()) if (
+                    rows[0].device.type == "cpu" and target is not None and str(target).startswith("cuda")) else None
+                if staged is not None:   # packed on the host: stacked into locked memory, sent to the device whole
+                    host = staged[1].view(count, rows[0].numel())
+                    torch.stack(rows, out=host)
+                    store = torch.empty_like(host, device=target)
+                    store.copy_(host, non_blocking=True)
+                    staged[2].record()
+                    entry["host"] = host   # keep()'s bytes, until the buffer's next use
+                else:
+                    store = torch.stack(rows)
             if device is not None and store.device != torch.device(device):
                 store = store.to(device)
             entry["store"] = store
@@ -409,7 +428,9 @@ class GroupedExperts:
         return found["meta"], found["store"]
 
     def close(self):
-        """The reads ahead end before the plugin goes: their thread is waited for, their stores dropped."""
+        """The reads ahead and the writes keep() queued end before the plugin goes: their threads are waited for, the
+        stores read ahead dropped."""
+        self.kept_written()
         thread, self._ahead_thread = self._ahead_thread, None
         if thread is not None:
             thread.join()
@@ -504,6 +525,7 @@ class GroupedExperts:
             self.kept[layer] = "no cache folder (the host's)" if path is None else "not loaded"
             return False
         store, format = self._own(layer)
+        host = self.layers[layer].pop("host", None)
         from crit_plugins import disk_cache
         meta = path.with_suffix(".json")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -511,20 +533,49 @@ class GroupedExperts:
         if not admitted:
             self.kept[layer] = reason
             return False
-        temporary = path.with_suffix(".tmp")
-        try:
-            store.cpu().numpy().tofile(temporary)
-            meta.write_text(json.dumps({"experts": store.shape[0], "bytes": store.shape[1], "format": format,
-                                        "declared": self.declared.get(layer), "facts": facts or {}}, sort_keys=True),
-                            encoding="utf-8")
-            temporary.replace(path)
-        except OSError as error:
-            temporary.unlink(missing_ok=True)
-            disk_cache.forget(path)
-            self.kept[layer] = f"not written: {error}"
-            return False
+        described = json.dumps({"experts": store.shape[0], "bytes": store.shape[1], "format": format,
+                                "declared": self.declared.get(layer), "facts": facts or {}}, sort_keys=True)
+        # The bytes are written on a thread of the plugin's (_write), so the load goes on meanwhile: a host copy of
+        # them (the staging buffer is reused by the next layer), a few layers queued at most.
+        data = host.clone() if host is not None else store.cpu()
+        self._writes(layer).put((layer, path, meta, data, described))
         self.kept[layer] = "kept"
         return True
+
+    def _writes(self, layer):
+        """keep()'s queue, its writing thread started with the first store kept."""
+        import queue
+        import threading
+        if getattr(self, "_queue", None) is None:
+            self._queue = queue.Queue(maxsize=WRITES_QUEUED)
+            self._writer = threading.Thread(target=self._write, name="grouped-experts-keep", daemon=True)
+            self._writer.start()
+        return self._queue
+
+    def _write(self):
+        from crit_plugins import disk_cache
+        while True:
+            item = self._queue.get()
+            if item is None:
+                return
+            layer, path, meta, data, described = item
+            temporary = path.with_suffix(".tmp")
+            try:
+                data.numpy().tofile(temporary)
+                meta.write_text(described, encoding="utf-8")
+                temporary.replace(path)
+            except OSError as error:
+                temporary.unlink(missing_ok=True)
+                disk_cache.forget(path)
+                self.kept[layer] = f"not written: {error}"
+
+    def kept_written(self):
+        """Waits until every store keep() queued is written (close() does too)."""
+        writer, queue = getattr(self, "_writer", None), getattr(self, "_queue", None)
+        if writer is not None:
+            queue.put(None)
+            writer.join()
+            self._writer = self._queue = None
 
     # -- device form ----------------------------------------------------------------------------------------------------
     def fuses(self, layer, hook, prompt=False):

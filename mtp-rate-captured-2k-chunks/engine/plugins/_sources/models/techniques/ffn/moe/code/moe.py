@@ -139,8 +139,13 @@ class MoE:
         if hold is not None:   # the layer's experts, read once and packed elsewhere: past the page cache, at once
             hold(self.prefix)
         before = getattr(m, "draft_experts", None)
+        # An experts plugin that packs host tensors for its device's store (packs_on_host: grouped-experts) is given
+        # the target layers' experts on the host, and sends each layer's store across whole; a draft layer's experts,
+        # re-encoded on the device, still come there.
+        read = "cpu" if (device != "cpu" and getattr(m.experts, "packs_on_host", False)
+                         and self.layer != m.layers) else device
         try:
-            self._load_experts(device)
+            self._load_experts(read)
         finally:
             if hold is not None:
                 m.ck.release()
