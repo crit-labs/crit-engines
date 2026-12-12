@@ -43,6 +43,7 @@ class Checkpoint:
     way, [[pattern, replacement], ...] regular expressions applied in order to every name (re.sub), so the blocks
     read it under the names they know; each tensor keeps its bytes where they are. A rule's third entry shifts the
     number its first group matched (a layer's tensor the checkpoint keeps under the number before)."""
+    crit_holds_nothing = True   # its index: host data alone, which unobserve and the census never walk (observe)
 
     def __init__(self, model, names=None):
         from safetensors import safe_open
