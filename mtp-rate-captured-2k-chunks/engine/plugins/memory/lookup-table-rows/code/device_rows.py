@@ -184,6 +184,7 @@ class _Part:
         self.native = False
         self.native_unavailable = None   # why the Python reader serves where the native one was wanted
         self._mapping = self._registered = None
+        self._host_at = None   # where the registered range starts, where it is not the mapping's first byte
         self._sites = {}
         self._captured = []   # sites a captured graph reads: out of the eager ring for the graph's life
         self.rows_count = 0
@@ -219,14 +220,45 @@ class _Part:
         self._view(nbytes, read_only=False)
 
     def from_resident(self, files):
-        """The files' rows read once into registered host memory (no reader, no file kept open): a table held in
-        memory, gathered over the link as a tensor's rows are."""
+        """The files' rows held in registered host memory (no reader): a table held in memory, gathered over the link
+        as a tensor's rows are. Rows of one file are the file's own pages (_file_resident: the page cache's, read-only,
+        so the table is in host memory once, not a second time in a copy beside the cache); else read once into
+        memory of their own."""
+        if len(files) == 1 and self._file_resident(*files[0]):
+            return
         nbytes = sum(rows * self.row_bytes for _, _, rows in files)
         self._mapping = self.owner._need_memory().map_anonymous(nbytes)
         out = memoryview(self.owner.memory.host_tensor(self._mapping.address, nbytes).numpy())
         # in pieces read at once (crit_plugins.files.read_into): one read after another filled it at about 1 GB/s
         read_into([(path, offset, rows * self.row_bytes) for path, offset, rows in files], out)
         self._view(nbytes, read_only=False)
+
+    def _file_resident(self, path, offset, rows):
+        """The rows in the file's own pages, mapped read-only, faulted in at once (host_memory.populate) and
+        registered for the device to read; False where they cannot be (no CUDA device, a device that registers no
+        read-only memory, an OS without the advice), and from_resident copies them."""
+        memory = self.owner._need_memory()
+        if self.device.type != "cuda" or not hasattr(memory, "populate") or \
+                not memory.read_only_supported(self.device.index or 0):
+            return False
+        import os
+        page, nbytes = os.sysconf("SC_PAGE_SIZE"), rows * self.row_bytes
+        first = offset // page * page
+        size = -(-(offset + nbytes) // page) * page - first
+        mapping = memory.map_file(path)
+        try:
+            if first + size > -(-mapping.size // page) * page or not memory.populate(mapping.address + first, size):
+                mapping.close()
+                return False
+            registered = memory.register(mapping.address + first, size, read_only=True)
+        except BaseException:
+            mapping.close()
+            raise
+        self._mapping, self._registered, self._host_at = mapping, registered, mapping.address + first
+        self.rows_count = rows
+        view = memory.device_tensor(registered + (offset - first), nbytes, self.device)
+        self.rows_u8, self.mode = view.view(rows, self.row_bytes), "mapped"
+        return True
 
     def _view(self, nbytes, read_only):
         memory = self.owner.memory
@@ -332,8 +364,8 @@ class _Part:
             self.reader.close()
         self.reader, self._sites, self.rows_u8 = None, {}, None
         if self._registered is not None:
-            self.owner.memory.unregister(self._mapping.address)
-            self._registered = None
+            self.owner.memory.unregister(self._host_at or self._mapping.address)
+            self._registered = self._host_at = None
         if self._mapping is not None:
             self._mapping.close()
             self._mapping = None
