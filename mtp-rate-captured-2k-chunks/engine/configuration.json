@@ -3,7 +3,6 @@
     "decode": "repeatable",
     "prompt": "repeatable"
   },
-  "decisions": "decisions.json",
   "plugins": {
     "base": {
       "attention": "softmax-attention",
