@@ -42,7 +42,7 @@ from collections import OrderedDict
 import os
 import threading
 
-from crit_plugins.files import pread
+from crit_plugins.files import pread, read_into
 
 try:
     from . import row_reader, table_encoding
@@ -224,16 +224,8 @@ class _Part:
         nbytes = sum(rows * self.row_bytes for _, _, rows in files)
         self._mapping = self.owner._need_memory().map_anonymous(nbytes)
         out = memoryview(self.owner.memory.host_tensor(self._mapping.address, nbytes).numpy())
-        at = 0
-        for path, offset, rows in files:
-            end = at + rows * self.row_bytes
-            with open(path, "rb", buffering=0) as handle:
-                handle.seek(offset)
-                while at < end:
-                    got = handle.readinto(out[at:end])
-                    if not got:
-                        raise ValueError(f"{path} ends before its {rows} rows of {self.row_bytes} bytes from {offset}")
-                    at += got
+        # in pieces read at once (crit_plugins.files.read_into): one read after another filled it at about 1 GB/s
+        read_into([(path, offset, rows * self.row_bytes) for path, offset, rows in files], out)
         self._view(nbytes, read_only=False)
 
     def _view(self, nbytes, read_only):

@@ -304,16 +304,16 @@ class GroupedExperts:
                 raise ValueError("size")
         except (OSError, ValueError, KeyError):
             return None
-        import numpy as np
         import torch
+        from crit_plugins.files import read_into
         for other, found in self.layers.items():   # as a new layer's first load: the layers before it become stores
             if found["store"] is None and found["bundles"]:
                 self._own(other)
-        try:
-            host = torch.from_numpy(np.fromfile(path, dtype=np.uint8))
+        store = torch.empty(meta["experts"], meta["bytes"], dtype=torch.uint8)
+        try:   # in pieces read at once
+            read_into([(str(path), 0, store.numel())], store.numpy())
         except (OSError, ValueError):
             return None
-        store = host.view(meta["experts"], meta["bytes"])
         if self.device is not None:
             store = store.to(self.device)
         if meta.get("declared") is not None:
