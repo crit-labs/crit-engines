@@ -26,7 +26,7 @@ def _encoders_code():
     return _ENCODERS[0]
 
 
-STAGING_BYTES = 64 << 20   # the least a locked buffer _read_kept reads a kept matrix into holds
+STAGING_BYTES = 256 << 20  # the least a locked buffer _read_kept reads a kept matrix into holds
 
 
 def _write_kept(path, encoded, encoded_format):
@@ -318,13 +318,15 @@ class DeviceMatrices:
         from crit_plugins.memory import lock_host, unlock_host
         staging = self.__dict__.setdefault("staging", [])
         buffer = staging.pop(0) if len(staging) == 2 else None
+        buffer_bytes = buffer[0].numel() if buffer is not None else None
         if buffer is not None:
             buffer[1].synchronize()
             if buffer[0].numel() < size:
                 unlock_host(buffer[0])
                 buffer = None
         if buffer is None:
-            tensor = torch.empty(max(size, STAGING_BYTES), dtype=torch.uint8)
+            # at least twice the buffer it replaces: a load's growing matrices lock a few buffers, not one each
+            tensor = torch.empty(max(size, STAGING_BYTES, 2 * (buffer_bytes or 0)), dtype=torch.uint8)
             if not lock_host(tensor):
                 return None
             buffer = [tensor, torch.cuda.Event()]
