@@ -673,3 +673,15 @@ class Matrices:
         if fmt == "bf16":
             return fmt, gate_up["weight"], down_t["weight"]
         return fmt, gate_up, down_t
+
+    def expert_parts(self, gate, up, down, device=None):
+        """(format, (gate, up), down) of one routed expert as stored, gate and up apart: expert()'s matrices (read as
+        stored, no `want`) before they are stacked by rows, for an experts plugin that stacks them as it packs them
+        (load_layer: one copy of each byte where the stack here was one more)."""
+        (fmt, gate_t), (up_fmt, up_t) = self.stored(gate, device), self.stored(up, device)
+        if up_fmt != fmt:
+            raise ValueError(f"model-template: {[gate, up]} are stored in different formats; stack only one")
+        _, down_t = self.stored(down, device)
+        if fmt == "bf16":
+            return fmt, (gate_t["weight"], up_t["weight"]), down_t["weight"]
+        return fmt, (gate_t, up_t), down_t

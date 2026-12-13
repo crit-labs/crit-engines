@@ -209,6 +209,15 @@ class MoE:
             want = None
         if want is not None and stored != want:
             m.draft_experts = f"stored {stored}, re-encoded to {want}"
+        parts, layer_load = getattr(m.matrices, "expert_parts", None), getattr(m.experts, "load_layer", None)
+        if parts is not None and layer_load is not None and (want is None or stored == want):
+            # an experts plugin that loads a layer at once (grouped-experts): each expert as stored, gate and up apart,
+            # stacked as the plugin packs them, where a stack of each here, a bundle of each there and a stack of
+            # the bundles copied every byte three times
+            found = [parts(f"{self.prefix}{e}.gate_proj", f"{self.prefix}{e}.up_proj", f"{self.prefix}{e}.down_proj",
+                           device) for e in range(self.count)]
+            layer_load(self.slot, [(gate_up, down) for _, gate_up, down in found], found[0][0])
+            return
         for e in range(self.count):
             p = f"{self.prefix}{e}."
             fmt, gate_up, down = m.matrices.expert(p + "gate_proj", p + "up_proj", p + "down_proj", want, device)

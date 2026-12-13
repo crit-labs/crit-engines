@@ -604,6 +604,58 @@ class CheckpointTests(PluginTestCase):
             import gc
             gc.collect()
 
+    def test_an_experts_gate_and_up_are_handed_apart_as_expert_stacks_them(self):
+        # expert_parts: an expert's matrices as stored, gate and up apart (an experts plugin's load_layer stacks them
+        # as it packs them), the tensors expert() stacks by rows; gate and up stored in two formats are refused.
+        try:
+            import torch
+            from safetensors.torch import save_file
+        except ImportError:
+            self.skipTest("torch and safetensors")
+        import tempfile
+        checkpoint = template("checkpoint")
+        g = torch.Generator().manual_seed(3)
+        inter, hidden, tensors = 16, 64, {}
+        for name, rows, cols in (("gate_proj", inter, hidden), ("up_proj", inter, hidden), ("down_proj", hidden, inter)):
+            at = f"q.experts.0.{name}."
+            tensors[at + "weight"] = torch.randint(0, 256, (rows, cols // 2), dtype=torch.uint8, generator=g)
+            tensors[at + "weight_scale"] = (torch.rand(rows, cols // 16, generator=g) + 0.5).to(torch.float8_e4m3fn)
+            tensors[at + "weight_scale_2"] = torch.rand((), generator=g) + 0.5
+            tensors[at + "input_scale"] = torch.tensor(2.0)
+            tensors[f"b.experts.0.{name}.weight"] = torch.randn(rows, cols, generator=g).bfloat16()
+        tensors["m.experts.0.gate_proj.weight"] = tensors["b.experts.0.gate_proj.weight"]
+        for key in ("weight", "weight_scale", "weight_scale_2"):
+            tensors[f"m.experts.0.up_proj.{key}"] = tensors[f"q.experts.0.up_proj.{key}"]
+        tensors["m.experts.0.down_proj.weight"] = tensors["b.experts.0.down_proj.weight"]
+        with tempfile.TemporaryDirectory() as folder:
+            save_file({name: value.clone() for name, value in tensors.items()}, str(Path(folder) / "model.safetensors"))
+            ck = checkpoint.Checkpoint(Path(folder))
+            matrices = checkpoint.Matrices(ck, None, {}, "cpu")
+            names = [f"q.experts.0.{name}" for name in ("gate_proj", "up_proj", "down_proj")]
+            fmt, gate_up, down = matrices.expert(*names)
+            kind, (gate, up), down_part = matrices.expert_parts(*names, "cpu")
+            self.assertEqual((kind, fmt), ("nvfp4", "nvfp4"))
+            for key in ("weight", "scale"):
+                self.assertTrue(torch.equal(torch.cat([gate[key], up[key]]).view(torch.uint8),
+                                            gate_up[key].view(torch.uint8)), key)
+            self.assertTrue(torch.equal(torch.cat([part["global_scale"].expand(inter) for part in (gate, up)]),
+                                        gate_up["global_scale"]))
+            self.assertEqual(float(gate["input_scale"]), float(gate_up["input_scale"]))
+            self.assertTrue(all(torch.equal(down_part[key].view(torch.uint8) if key == "scale" else down_part[key],
+                                            down[key].view(torch.uint8) if key == "scale" else down[key])
+                                for key in down))
+            names = [f"b.experts.0.{name}" for name in ("gate_proj", "up_proj", "down_proj")]
+            fmt, gate_up, down = matrices.expert(*names)
+            kind, (gate, up), down_part = matrices.expert_parts(*names)
+            self.assertEqual((kind, fmt), ("bf16", "bf16"))
+            self.assertTrue(torch.equal(torch.cat([gate, up]), gate_up) and torch.equal(down_part, down))
+            with self.assertRaisesRegex(ValueError, "different formats"):
+                matrices.expert_parts(*[f"m.experts.0.{name}" for name in ("gate_proj", "up_proj", "down_proj")])
+            ck.close()
+            del matrices, gate_up, down, gate, up, down_part
+            import gc
+            gc.collect()
+
     def test_expert_stacks_under_a_layouts_names_read_as_stored(self):
         # A checkpoint that names its tensors its own way (the layout's `names`) and stores its experts as two stacks:
         # NVFP4 whose factor is an amax over a denominator, one amax an expert, with each gate row beside its up row;

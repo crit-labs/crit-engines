@@ -44,6 +44,21 @@ def stored(fmt, rows, cols, g, inputs=None):
     return found
 
 
+def stacked(gate, up):
+    """gate and up stacked by rows as a model plugin stacks an expert's two (model-template's Matrices._stack): rows
+    and scales gate's first, each row's global scale its matrix's, the input scale where both carry the same one."""
+    import torch
+    if not isinstance(gate, dict):
+        return torch.cat([gate, up])
+    found = {"weight": torch.cat([gate["weight"], up["weight"]]), "scale": torch.cat([gate["scale"], up["scale"]])}
+    if "global_scale" in gate:
+        found["global_scale"] = torch.cat([part["global_scale"].expand(part["weight"].shape[0]) for part in (gate, up)])
+    inputs = [gate.get("input_scale"), up.get("input_scale")]
+    if all(i is not None for i in inputs) and float(inputs[0]) == float(inputs[1]):
+        found["input_scale"] = inputs[0]
+    return found
+
+
 def quantize_fp8(v):
     """crit's declared FP8 group quantizer as values: each 128 values of a row in E4M3 at amax / 448."""
     import torch
@@ -256,6 +271,74 @@ class DeviceExpertsTests(PluginTestCase):
                 self.assertEqual((a.device, a.shape), (b.device, b.shape))
                 self.assertTrue(torch.equal(a.cpu(), b.cpu()), fmt)
                 self.assertEqual(there.declared, here.declared)
+
+    def test_gate_and_up_given_apart_pack_the_bundle_of_the_two_stacked(self):
+        # A (gate, up) pair packs gate_up stacked by rows as a model plugin stacks it: rows and scales gate's first,
+        # each row's global scale its own matrix's, the input scale where both carry the same one (else none). A
+        # bundle packed into a row of a store is the bundle packed alone: the bytes no component writes are zero
+        # whatever the row held.
+        torch = self.torch
+        bundles = sys.modules[type(self.assemble(USE)["experts"]).__module__].bundles
+        g = torch.Generator().manual_seed(4)
+        for fmt in ("bf16", "fp8:channel", "fp8:block", "nvfp4", "int4", "mxfp4"):
+            for same in (True, False):
+                with self.subTest(fmt=fmt, same=same):
+                    gate, up = stored(fmt, I, H, g, 300.0), stored(fmt, I, H, g, 300.0 if same else 301.0)
+                    down = stored(fmt, H, I, g, 25.0)
+                    want = bundles.pack(stacked(gate, up), down, fmt)
+                    self.assertTrue(torch.equal(bundles.pack((gate, up), down, fmt), want))
+                    row = torch.full_like(want, 0xA5)
+                    self.assertIs(bundles.pack((gate, up), down, fmt, out=row), row)
+                    self.assertTrue(torch.equal(row, want))
+                    self.assertEqual(bundles.bundle_layout((gate, up), down, fmt)["bundle_bytes"], want.numel())
+        self.assertTrue(bundles._gaps(bundles.layout("fp8:block", H, I)))   # a layout with bytes no component writes
+        with self.assertRaisesRegex(ValueError, "written into uint8"):
+            bundles.pack((gate, up), down, "mxfp4", out=torch.zeros(7, dtype=torch.uint8))
+        with self.assertRaisesRegex(ValueError, "stack by rows"):
+            bundles.pack((gate, stored("mxfp4", I, 2 * H, g)), down, "mxfp4")
+
+    def test_a_layer_loaded_at_once_is_the_store_its_experts_loaded_one_by_one_make(self):
+        # load_layer: a new layer's host tensors for a device's store are packed straight into the locked buffer
+        # that crosses to the device whole, gate and up given apart, the store load() of each expert makes, its bytes
+        # left for keep(); elsewhere (no device named, a layer loaded already) load() of each expert, in place.
+        torch = self.torch
+        from unittest import mock
+        g = torch.Generator().manual_seed(5)
+        layer = [((stored("nvfp4", I, H, g, 300.0), stored("nvfp4", I, H, g, 300.0)), stored("nvfp4", H, I, g, 25.0))
+                 for _ in range(4)]
+        made = [self.assemble(USE, {"activations": "nvfp4", "kernel": False})["experts"] for _ in range(3)]
+        for e, (pair, down) in enumerate(layer):
+            made[0].load(3, e, stacked(*pair), down, "nvfp4")
+        want = made[0]._own(3)[0].cpu()
+        made[1].load_layer(3, layer, "nvfp4")
+        self.assertTrue(torch.equal(made[1]._own(3)[0].cpu(), want))
+
+        class Event:   # a copy's event, done at once
+            def record(self):
+                pass
+
+            def synchronize(self):
+                pass
+        empty_like = torch.empty_like
+        at_once = made[2]
+        at_once.device = "cuda:0"   # a device's store, made here in host memory
+        with mock.patch("crit_plugins.memory.lock_host", return_value=True), \
+                mock.patch("crit_plugins.memory.unlock_host"), mock.patch("torch.cuda.Event", Event), \
+                mock.patch("torch.empty_like", lambda tensor, device=None: empty_like(tensor)):
+            at_once.load_layer(3, layer, "nvfp4")
+            found = at_once.layers[3]
+            self.assertTrue(torch.equal(found["store"], want))
+            self.assertTrue(torch.equal(found["host"][0], want))
+            self.assertEqual(found["host"][0].data_ptr(), at_once._staging[0][1].data_ptr())
+            self.assertEqual((found["format"], found["bytes"], at_once.declared), ("nvfp4", want.shape[1], {3: True}))
+            # again: loaded in place, expert by expert
+            again = [((pair[1], pair[0]), down) for pair, down in layer]
+            at_once.load_layer(3, again, "nvfp4")
+            self.assertIs(at_once.layers[3]["store"], found["store"])
+            self.assertFalse(torch.equal(found["store"], want))
+            at_once._drop_staging()
+        with self.assertRaisesRegex(ValueError, "both carry input_scale"):   # gate and up of two input scales
+            made[1].load_layer(4, [((layer[0][0][0], stored("nvfp4", I, H, g, 301.0)), layer[0][1])], "nvfp4")
 
     def test_stores_read_ahead_are_the_stores_restore_reads(self):
         # restore_ahead() reads the kept stores of the layers it is given on a thread of its own; restore() then takes

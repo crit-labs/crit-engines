@@ -227,7 +227,7 @@ class GroupedExperts:
             raise ValueError("grouped-experts: arithmetic declared runs NVFP4 experts W4A4: set activations nvfp4")
         if self.activations != "nvfp4" or format != "nvfp4":
             return None
-        carried = [isinstance(stored, dict) and stored.get("input_scale") is not None for stored in (gate_up, down)]
+        carried = [bundles.input_scale(stored) is not None for stored in (gate_up, down)]
         if carried[0] != carried[1]:
             raise ValueError("grouped-experts: an nvfp4 expert's gate/up and down matrices both carry input_scale (W4A4) "
                              "or neither does (W4A16), not one of them")
@@ -284,6 +284,42 @@ class GroupedExperts:
             raise ValueError(f"layer {layer}'s store is in a captured CUDA graph: load its experts before the capture")
         entry["bundles"][expert] = bundle
         entry["store"] = None
+
+    def load_layer(self, layer, experts, format="bf16"):
+        """Every expert of `layer` at once, expert e's (gate_up, down) as load() takes them in experts[e]. A layer not
+        loaded yet whose experts are host tensors for a device's store is packed straight into the locked buffer _own
+        sends to the device whole, each expert's bytes written once: a bundle of each, stacked after, copied each
+        byte three times (a MoE model's 432 MB layers took 0.3 s each, 12 s of its first start). Otherwise load() of
+        each expert."""
+        import torch
+        gate_up, down = experts[0]
+        first = gate_up[0] if isinstance(gate_up, (tuple, list)) else gate_up
+        weight = first.get("weight", first.get("qweight")) if isinstance(first, dict) else first
+        staged = None
+        if layer not in self.layers and format not in bundles.STORED_INT4 and self.device is not None and \
+                str(self.device).startswith("cuda") and getattr(weight, "device", None) is not None and \
+                weight.device.type == "cpu":
+            found = bundles.bundle_layout(gate_up, down, format, gated(self.activation))
+            for other, loaded in self.layers.items():   # as load() does at a new layer's first expert
+                if loaded["store"] is None and loaded["bundles"]:
+                    self._own(other)
+            staged = self._stage(len(experts) * found["bundle_bytes"])
+        if staged is None:
+            for e, (gate_up, down) in enumerate(experts):
+                self.load(layer, e, gate_up, down, format)
+            return
+        host = staged[1].view(len(experts), found["bundle_bytes"])
+        for e, (gate_up, down) in enumerate(experts):
+            w4a4 = self._refuse(format, gate_up, down)
+            if w4a4 is not None:
+                self._declare(layer, w4a4)
+            bundles.pack(gate_up, down, format, gated=gated(self.activation), out=host[e])
+        store = torch.empty_like(host, device=self.device)
+        store.copy_(host, non_blocking=True)
+        staged[2].record()
+        self.layers[layer] = {"format": format, "bytes": found["bundle_bytes"], "store": store, "captured": False,
+                              "bundles": {e: store[e] for e in range(store.shape[0])},
+                              "host": (host, staged[3])}   # keep()'s bytes, as _own leaves them
 
     def _own(self, layer, device=None):
         """The layer's loaded bundles as a store [experts][bytes], expert e in slot e, on `device` (the activations'):

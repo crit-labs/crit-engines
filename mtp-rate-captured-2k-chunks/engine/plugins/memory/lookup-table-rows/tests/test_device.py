@@ -291,8 +291,9 @@ class HostRowsTests(PluginTestCase):
 @unittest.skipIf(os.name == "nt", "a joined file serves a CUDA device's table from registered pages: not on Windows")
 class JoinedFileTests(PluginTestCase):
     """A resident table over several files that the host's cache holds no joined file of yet: its rows are read into
-    memory of their own, and the file is written from them once the load is over (the device serves), not during it;
-    the next load maps the file. A table closed first leaves no file."""
+    memory of their own on a thread beside the load (their first use waits for it, and fails where the read failed),
+    and the file is written from them once the load is over (the device serves), not during it; the next load maps
+    the file. A table closed first leaves no file; a table closed while its rows are read waits for the read."""
 
     def setUp(self):
         import sys
@@ -341,6 +342,8 @@ class JoinedFileTests(PluginTestCase):
 
     def test_the_rows_are_read_now_and_the_joined_file_written_once_the_load_is_over(self):
         part = self.part()
+        self.assertEqual((part.mode, part.rows_count), ("mapped", 1000))
+        self.assertIsNone(part.rows_u8)   # their first use: the read, on a thread beside the load, done (no view here)
         self.assertTrue(self.torch.equal(self.regions[1], self.table.view(-1)), "read into memory of its own")
         self.assertEqual(self.written(), [], "nothing written during the load")
         self.served.set()
@@ -352,6 +355,37 @@ class JoinedFileTests(PluginTestCase):
         self.part().close()   # the next load
         self.assertEqual(self.mapped, [os.path.join(self.cache, name)], "maps the joined file")
         self.assertEqual(len(self.regions), 1, "and reads nothing into memory")
+
+    def test_a_read_that_fails_fails_the_rows_first_use_and_writes_no_file(self):
+        from unittest import mock
+        with mock.patch.object(self.module, "read_into", side_effect=OSError("the drive is gone")):
+            part = self.part()
+            with self.assertRaisesRegex(RuntimeError, "not read: the drive is gone"):
+                part.rows_u8
+            with self.assertRaisesRegex(RuntimeError, "not read"):   # every use after
+                part.rows_u8
+        self.served.set()
+        part._joining[0].join(10)
+        self.assertEqual(self.written(), [])
+        part.close()
+
+    def test_a_table_closed_while_its_rows_are_read_waits_for_the_read(self):
+        from unittest import mock
+        import threading
+        go = threading.Event()
+
+        def slow(spans, out):
+            go.wait(10)
+        with mock.patch.object(self.module, "read_into", side_effect=slow):
+            part = self.part()
+            reading = part._reading.thread
+            closing = threading.Thread(target=part.close)
+            closing.start()
+            closing.join(0.2)
+            self.assertTrue(closing.is_alive(), "close waits for the read")
+            go.set()
+            closing.join(10)
+            self.assertFalse(reading.is_alive() or closing.is_alive())
 
     def test_a_table_closed_before_the_load_is_over_leaves_no_file(self):
         part = self.part()

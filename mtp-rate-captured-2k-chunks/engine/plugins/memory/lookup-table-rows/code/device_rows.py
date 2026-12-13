@@ -39,6 +39,7 @@ ahead makes it a copy from memory); work of the graph that does not need the row
 """
 from concurrent.futures import ThreadPoolExecutor
 from collections import OrderedDict
+import contextlib
 import os
 import threading
 
@@ -177,6 +178,34 @@ def gguf_type(format):
     return TYPES[format[5:]]
 
 
+def _on(device):
+    """The device as the calling thread's current CUDA device while entered (a thread of its own starts on device 0)."""
+    if device.type != "cuda" or device.index is None:
+        return contextlib.nullcontext()
+    import torch
+    return torch.cuda.device(device)
+
+
+class _Reading:
+    """from_resident's read of a table's rows, on a thread of its own: wait() waits for it and raises what failed."""
+
+    def __init__(self, work):
+        self.failure = None
+
+        def run():
+            try:
+                work()
+            except BaseException as failure:  # noqa: BLE001 - raised where the rows are first used (wait)
+                self.failure = failure
+        self.thread = threading.Thread(target=run, name="lookup-table-rows-read", daemon=True)
+        self.thread.start()
+
+    def wait(self):
+        self.thread.join()
+        if self.failure is not None:
+            raise RuntimeError(f"the table's rows were not read: {self.failure}") from self.failure
+
+
 class _Part:
     """One source of rows of row_bytes: a device tensor, registered host memory, or files through a reader."""
 
@@ -186,11 +215,25 @@ class _Part:
         self.native = False
         self.native_unavailable = None   # why the Python reader serves where the native one was wanted
         self._mapping = self._registered = None
+        self._reading = None   # from_resident's read, until the rows are first used (rows_u8)
         self._joining = None   # _join_later's write: (thread, stop)
         self._host_at = None   # where the registered range starts, where it is not the mapping's first byte
         self._sites = {}
         self._captured = []   # sites a captured graph reads: out of the eager ring for the graph's life
         self.rows_count = 0
+
+    @property
+    def rows_u8(self):
+        """The rows, uint8 [rows][row_bytes] (on the device: a view of registered host memory where they are held
+        there), once from_resident's read of them is done: their first use waits for it."""
+        if self._reading is not None:
+            self._reading.wait()
+            self._reading = None
+        return self._rows_u8
+
+    @rows_u8.setter
+    def rows_u8(self, rows):
+        self._rows_u8 = rows
 
     def from_device(self, rows):
         import torch
@@ -228,7 +271,9 @@ class _Part:
         so the table is in host memory once, not a second time in a copy beside the cache); rows spread over files and
         spans are a file of the host's cache that joins them (_joined), else read once into memory of their own, which
         then become that file once the load is over (_join_later): written during the load, a MoE engine's 20 GB of
-        n-gram rows took its first start 20-30 s beside the weights' reads, read alone 6."""
+        n-gram rows took its first start 20-30 s beside the weights' reads, read alone 6. That read runs on a thread
+        of its own beside the rest of the load (_Reading), and the rows' first use waits for it (rows_u8): before the
+        rest, those 6 s were 6 s of the first start, its experts reading the drive at a fifth of its rate meanwhile."""
         if len(files) == 1 and self._file_resident(*files[0]):
             return
         rows = sum(rows for _, _, rows in files)
@@ -236,11 +281,20 @@ class _Part:
         if kept and self._file_resident(str(joined), 0, rows):
             return
         nbytes = rows * self.row_bytes
-        self._mapping = self.owner._need_memory().map_anonymous(nbytes)
+        memory = self.owner._need_memory()
+        self._mapping = memory.map_anonymous(nbytes)
         out = memoryview(self.owner.memory.host_tensor(self._mapping.address, nbytes).numpy())
-        # in pieces read at once (crit_plugins.files.read_into): one read after another filled it at about 1 GB/s
-        read_into([(path, offset, rows * self.row_bytes) for path, offset, rows in files], out)
-        self._view(nbytes, read_only=False)
+        spans = [(path, offset, rows * self.row_bytes) for path, offset, rows in files]
+        self.rows_count, self.mode = rows, "mapped"
+
+        def read():
+            # in pieces read at once (crit_plugins.files.read_into): one read after another filled it at about 1 GB/s
+            read_into(spans, out)
+            # registered from this thread in relaxed capture mode: a graph the load captures meanwhile is not failed
+            relaxed = getattr(memory, "relaxed_capture", None) if self.device.type == "cuda" else None
+            with relaxed() if relaxed is not None else contextlib.nullcontext(), _on(self.device):
+                self._view(nbytes, read_only=False)
+        self._reading = _Reading(read)
         if joined is not None and not kept:
             self._join_later(joined, out)
 
@@ -272,7 +326,7 @@ class _Part:
         (crit_plugins.memory's served: the device serves), within crit_plugins.disk_cache's cap and free-space floor,
         so the next load maps it (_joined); close() ends the write, which then leaves no file."""
         from crit_plugins.memory import of
-        served, stop = getattr(of(self.device), "served", None), threading.Event()
+        served, stop, reading = getattr(of(self.device), "served", None), threading.Event(), self._reading
         if served is None:   # a crit that does not say when a load is over: no joined file, every load reads them
             return
 
@@ -280,6 +334,10 @@ class _Part:
             from crit_plugins import disk_cache
             while not served.wait(1.0):
                 if stop.is_set():
+                    return
+            if reading is not None:   # the rows it writes, read whole
+                reading.thread.join()
+                if reading.failure is not None:
                     return
             part = path.with_suffix(f".{os.getpid()}.part")
             try:
@@ -429,6 +487,9 @@ class _Part:
         return self.mode == "file" and self.reader.failed()
 
     def close(self):
+        if self._reading is not None:   # the read ends before the memory it fills goes
+            self._reading.thread.join()
+            self._reading = None
         if self._joining is not None:   # the joined file's write ends before the memory it writes goes
             thread, stop = self._joining
             self._joining = None
