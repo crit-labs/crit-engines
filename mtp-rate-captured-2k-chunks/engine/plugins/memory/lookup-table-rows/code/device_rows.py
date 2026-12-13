@@ -164,7 +164,21 @@ E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3
 FORMATS = (None, "nvfp4", "fp8", "fp8:row")   # and "gguf:<TYPE>" (gguf_type)
 ENCODED_VERSION = 1   # of the files a re-encoded table is cached in: another version is another file
 JOINED_VERSION = 1    # of the file a resident table's rows are joined into in the host's cache (_Part._joined)
-JOIN_PIECE = 64 << 20
+JOIN_PIECE = 64 << 20   # _copy_into's pieces, where crit_plugins.files has no copy_into
+
+
+def _copy_into(spans, path):
+    """crit_plugins.files.copy_into one piece after another, for a crit without it."""
+    with open(path, "wb") as out:
+        for source, offset, size in spans:
+            with open(source, "rb") as handle:
+                handle.seek(offset)
+                while size:
+                    piece = handle.read(min(size, JOIN_PIECE))
+                    if not piece:
+                        raise OSError(f"{source} ends before its rows do")
+                    out.write(piece)
+                    size -= len(piece)
 
 
 def gguf_type(format):
@@ -263,19 +277,14 @@ class _Part:
             if not admitted:
                 return None
             part = path.with_suffix(f".{os.getpid()}.part")
-            with open(part, "wb") as out:
-                for source, offset, rows in files:
-                    with open(source, "rb") as handle:
-                        handle.seek(offset)
-                        left = rows * self.row_bytes
-                        while left:
-                            piece = handle.read(min(left, JOIN_PIECE))
-                            if not piece:
-                                raise OSError(f"{source} ends before its rows do")
-                            out.write(piece)
-                            left -= len(piece)
+            spans = [(source, offset, rows * self.row_bytes) for source, offset, rows in files]
+            try:   # in pieces at once (crit_plugins.files.copy_into): one after another copied 20 GB in 36 s, not 10
+                from crit_plugins.files import copy_into
+            except ImportError:
+                copy_into = _copy_into
+            copy_into(spans, part)
             os.replace(part, path)
-        except OSError:
+        except (OSError, ValueError):
             try:
                 part.unlink()
             except (OSError, UnboundLocalError):
