@@ -115,7 +115,9 @@ def capturing():
 
 class GroupedExperts:
     packs_on_host = True   # load() packs host tensors on the host; _own sends a layer's store to the device whole
+    packs_later = True     # load_layer(later=True) packs on a thread of its own until settle()
     _writes = None         # keep()'s writes (disk_cache.Writes), from the first store kept
+    _packing = None        # load_layer(later=True)'s packing thread: {"layer", "thread", "failure"} until settle()
 
     def __init__(self, context, options, parts):
         self.source = parts.get("expert_source")
@@ -285,6 +287,7 @@ class GroupedExperts:
         engine's device. A load after the layer's first forward writes the bundle into the layer's store in place.
         awq and gptq matrices (format awq or gptq, the checkpoint's tensors; gate/up one matrix or a (gate, up) pair)
         load as int4_zp:<group> bundles, the layer's format from then on."""
+        self.settle()
         stored = format
         format = bundles.bundle_format(gate_up, down, format)
         w4a4 = self._refuse(format, gate_up, down)
@@ -319,13 +322,16 @@ class GroupedExperts:
         entry["bundles"][expert] = bundle
         entry["store"] = None
 
-    def load_layer(self, layer, experts, format="bf16"):
+    def load_layer(self, layer, experts, format="bf16", later=False):
         """Every expert of `layer` at once, expert e's (gate_up, down) as load() takes them in experts[e]. A layer not
         loaded yet whose experts are host tensors for a device's store is packed straight into the locked buffer _own
         sends to the device whole, each expert's bytes written once: a bundle of each, stacked after, copied each
         byte three times (a MoE model's 432 MB layers took 0.3 s each, 12 s of its first start). Otherwise load() of
-        each expert."""
+        each expert. later: that packing and its copy to the device run on a thread of the plugin's while the caller
+        goes on (the model's next layer's other matrices), so the experts' tensors stay as given until settle(), which
+        the plugin's next load, restore, forward or close calls first (keep() writes the store once it is packed)."""
         import torch
+        self.settle()
         gate_up, down = experts[0]
         first = gate_up[0] if isinstance(gate_up, (tuple, list)) else gate_up
         weight = first.get("weight", first.get("qweight")) if isinstance(first, dict) else first
@@ -343,23 +349,52 @@ class GroupedExperts:
                 self.load(layer, e, gate_up, down, format)
             return
         host = staged[1].view(len(experts), found["bundle_bytes"])
-        for e, (gate_up, down) in enumerate(experts):
+        for gate_up, down in experts:
             w4a4 = self._refuse(format, gate_up, down)
             if w4a4 is not None:
                 self._declare(layer, w4a4)
-            bundles.pack(gate_up, down, format, gated=gated(self.activation), out=host[e])
         store = torch.empty_like(host, device=self.device)
-        store.copy_(host, non_blocking=True)
-        staged[2].record()
+        stream, activation = torch.cuda.current_stream(store.device), gated(self.activation)
+
+        def pack():
+            for e, (gate_up, down) in enumerate(experts):
+                bundles.pack(gate_up, down, format, gated=activation, out=host[e])
+            with torch.cuda.stream(stream):   # the caller's stream: its later work there sees the store
+                store.copy_(host, non_blocking=True)
+                staged[2].record(stream)
         self.layers[layer] = {"format": format, "bytes": found["bundle_bytes"], "store": store, "captured": False,
                               "bundles": {e: store[e] for e in range(store.shape[0])},
                               "host": (host, staged[3])}   # keep()'s bytes, as _own leaves them
+        if not later:
+            pack()
+            return
+        packing = self._packing = {"layer": layer, "failure": None}
+
+        def run():
+            try:
+                pack()
+            except BaseException as failure:  # noqa: BLE001 - raised by settle()
+                packing["failure"] = failure
+        packing["thread"] = threading.Thread(target=run, name="grouped-experts-pack", daemon=True)
+        packing["thread"].start()
+
+    def settle(self):
+        """Waits for load_layer(later=True)'s packing; raises where it failed (the layer's store is then dropped)."""
+        packing, self._packing = self._packing, None
+        if packing is None:
+            return
+        packing["thread"].join()
+        if packing["failure"] is not None:
+            self.layers.pop(packing["layer"], None)
+            raise RuntimeError(f"grouped-experts: layer {packing['layer']}'s experts were not packed: "
+                               f"{packing['failure']}") from packing["failure"]
 
     def _own(self, layer, device=None):
         """The layer's loaded bundles as a store [experts][bytes], expert e in slot e, on `device` (the activations'):
         built once after its loads (and moved once, when the experts were loaded where the engine names no device);
         the loaded bundles then live on as its rows."""
         import torch
+        self.settle()
         entry = self.layers.get(layer)
         if entry is None:
             raise KeyError(f"no experts of layer {layer} are loaded")
@@ -502,6 +537,7 @@ class GroupedExperts:
     def close(self):
         """The reads ahead and the writes keep() queued end before the plugin goes: their threads are waited for, the
         stores read ahead dropped."""
+        self.settle()
         self.kept_written()
         thread, self._ahead_thread = self._ahead_thread, None
         if thread is not None:
@@ -513,6 +549,7 @@ class GroupedExperts:
         device; returns the facts keep() was given with it, or None where none is kept (no cache, another key, or a
         file that does not read whole), and the model then loads the layer's experts. A store restore_ahead() read
         is taken as it read it."""
+        self.settle()
         path = self._kept_path(key)
         if path is None or layer in self.layers:
             return None
@@ -601,7 +638,11 @@ class GroupedExperts:
         if path is None or layer not in self.layers:
             self.kept[layer] = "no cache folder (the host's)" if path is None else "not loaded"
             return False
-        store, format = self._own(layer)
+        packing = self._packing if self._packing is not None and self._packing["layer"] == layer else None
+        if packing is not None:   # packed on the plugin's thread (load_layer later): written once it is packed
+            store, format = self.layers[layer]["store"], self.layers[layer]["format"]
+        else:
+            store, format = self._own(layer)
         host, written = self.layers[layer].pop("host", (None, None))
         from crit_plugins import disk_cache
         meta = path.with_suffix(".json")
@@ -620,6 +661,10 @@ class GroupedExperts:
         data = host if host is not None else store.cpu()
 
         def write(temporary):
+            if packing is not None:
+                packing["thread"].join()
+                if packing["failure"] is not None:
+                    raise RuntimeError(f"not packed: {packing['failure']}")
             data.numpy().tofile(temporary)
             meta.write_text(described, encoding="utf-8")
 
@@ -665,6 +710,8 @@ class GroupedExperts:
         topk-routing's (softmax, before, renormalize, epsilon, floor, scaling, round) and a callable giving (ids,
         weights) as the router slot's select() does: a decode call that runs the kernel's one-launch layer routes its
         tokens there (the route launch's bits: the kernel core's route_row), any other call through select()."""
+        if self._packing is not None:
+            self.settle()
         if self._staging:   # the load is over: restore()'s buffers go
             self._drop_staging()
         store, format = self._own(layer, x.device)

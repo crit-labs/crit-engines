@@ -9,6 +9,7 @@ without the kernel).
 Tolerances: max |out - FP64| <= 5e-3 x max |FP64| for 16-bit activations (the BF16 intermediate is what the
 reference rounds too; FP32 sums), 3e-2 for W4A4 (an FP32 intermediate a rounding away from an E2M1 boundary takes the
 other code)."""
+from pathlib import Path
 import sys
 
 from crit_plugins.testing import PluginTestCase
@@ -306,7 +307,7 @@ class DeviceExpertsTests(PluginTestCase):
         g = torch.Generator().manual_seed(5)
         layer = [((stored("nvfp4", I, H, g, 300.0), stored("nvfp4", I, H, g, 300.0)), stored("nvfp4", H, I, g, 25.0))
                  for _ in range(4)]
-        made = [self.assemble(USE, {"activations": "nvfp4", "kernel": False})["experts"] for _ in range(3)]
+        made = [self.assemble(USE, {"activations": "nvfp4", "kernel": False})["experts"] for _ in range(4)]
         for e, (pair, down) in enumerate(layer):
             made[0].load(3, e, stacked(*pair), down, "nvfp4")
         want = made[0]._own(3)[0].cpu()
@@ -314,17 +315,45 @@ class DeviceExpertsTests(PluginTestCase):
         self.assertTrue(torch.equal(made[1]._own(3)[0].cpu(), want))
 
         class Event:   # a copy's event, done at once
-            def record(self):
+            def record(self, stream=None):
                 pass
 
             def synchronize(self):
                 pass
+        import contextlib
         empty_like = torch.empty_like
         at_once = made[2]
-        at_once.device = "cuda:0"   # a device's store, made here in host memory
+        at_once.device = made[3].device = "cuda:0"   # a device's store, made here in host memory
         with mock.patch("crit_plugins.memory.lock_host", return_value=True), \
                 mock.patch("crit_plugins.memory.unlock_host"), mock.patch("torch.cuda.Event", Event), \
+                mock.patch("torch.cuda.current_stream", lambda device=None: None), \
+                mock.patch("torch.cuda.stream", lambda stream: contextlib.nullcontext()), \
                 mock.patch("torch.empty_like", lambda tensor, device=None: empty_like(tensor)):
+            # later: packed on the plugin's thread; the store is whole once settled (its next load, _own, forward)
+            later = made[3]
+            later.load_layer(3, layer, "nvfp4", later=True)
+            self.assertIsNotNone(later._packing)
+            import os
+            import tempfile
+            folder = Path(tempfile.mkdtemp())
+            self.addCleanup(__import__("shutil").rmtree, folder, True)
+            later.cache = folder
+            with mock.patch.dict(os.environ, {"CRIT_PLUGIN_CACHE_LEDGER": str(folder / "ledger.json"),
+                                              "CRIT_DISK_FLOOR_GIB": "0"}):
+                self.assertTrue(later.keep(3, {"tensors": "k"}))
+                self.assertIsNotNone(later._packing, "keep() writes the store once it is packed, not waiting here")
+                later.kept_written()
+            self.assertEqual(next(folder.rglob("*.store")).read_bytes(), want.numpy().tobytes())
+            self.assertTrue(torch.equal(later._own(3)[0], want))
+            self.assertIsNone(later._packing)
+            packing = sys.modules[type(later).__module__].bundles
+            with mock.patch.object(packing, "pack", side_effect=ValueError("a bundle that does not pack")):
+                later.load_layer(5, layer, "nvfp4", later=True)   # packing fails on the thread: raised by settle()
+                with self.assertRaisesRegex(RuntimeError, "layer 5's experts were not packed: a bundle that does not"):
+                    later.settle()
+            self.assertNotIn(5, later.layers)
+            later.settle()   # settled once
+            later._drop_staging()
             at_once.load_layer(3, layer, "nvfp4")
             found = at_once.layers[3]
             self.assertTrue(torch.equal(found["store"], want))

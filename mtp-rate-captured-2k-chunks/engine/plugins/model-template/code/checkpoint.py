@@ -125,15 +125,20 @@ class Checkpoint:
         """What the tensors named `prefix`... are read from, to know them again at a later load: [[name, its shard's
         file name, the file's size and modification time in ns, the tensor's byte span in it], ...] by name; [] where none
         has the prefix. A file rewritten, or replaced by another, changes its size or its modification time."""
+        return self.identity_of(self._named(prefix))
+
+    def _named(self, prefix):
+        """The names that start with `prefix`, sorted: by bisection of the names sorted once (a load asks a prefix
+        of each layer's of 200k names, twice and more)."""
         import bisect
         if getattr(self, "_sorted", None) is None or len(self._sorted) != len(self.headers):
-            self._sorted = sorted(self.headers)   # once: a load asks a prefix of each layer's of 200k names
+            self._sorted = sorted(self.headers)
         names = self._sorted
         at = bisect.bisect_left(names, prefix)
         end = at
         while end < len(names) and names[end].startswith(prefix):
             end += 1
-        return self.identity_of(names[at:end])
+        return names[at:end]
 
     def identity_of(self, names):
         """identity()'s entries of the tensors `names` alone, in their order (a name the checkpoint does not store:
@@ -309,8 +314,9 @@ class Checkpoint:
         prefix."""
         from crit_plugins.host import current
         spans, nbytes = {}, 0
-        for name, info in self.headers.items():
-            if name.startswith(prefix) and info.nbytes:
+        for name in self._named(prefix):
+            info = self.headers[name]
+            if info.nbytes:
                 spans.setdefault(str(info.shard), []).append((info.data_begin, info.data_end, name))
                 nbytes += info.nbytes
         if not spans:

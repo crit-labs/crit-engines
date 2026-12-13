@@ -140,6 +140,9 @@ class MoE:
         """Every routed expert of the layer into the experts slot: per-expert matrices, or a fused gate_up_proj
         [experts][2 * inter][hidden] and down_proj [experts][hidden][inter]."""
         m = self.m
+        settle = getattr(m.experts, "settle", None)
+        if settle is not None:   # the layer before packed on the plugin's thread (later): done before its tensors go
+            settle()
         # An experts plugin that packs its bundles on the host (host_loads: expert-offload) takes host tensors: on
         # the device first, every expert crossed the link twice on its way to host memory.
         device = "cpu" if getattr(m.experts, "host_loads", False) else m.device
@@ -230,7 +233,10 @@ class MoE:
             # the bundles copied every byte three times
             found = [parts(f"{self.prefix}{e}.gate_proj", f"{self.prefix}{e}.up_proj", f"{self.prefix}{e}.down_proj",
                            device) for e in range(self.count)]
-            layer_load(self.slot, [(gate_up, down) for _, gate_up, down in found], found[0][0])
+            # packed on the plugin's thread while the model loads the next layer's other matrices, where the plugin
+            # does (packs_later): the next layer's load_experts settles it before the held tensors go
+            later = {"later": True} if getattr(m.experts, "packs_later", False) and hasattr(m.ck, "hold") else {}
+            layer_load(self.slot, [(gate_up, down) for _, gate_up, down in found], found[0][0], **later)
             return
         for e in range(self.count):
             p = f"{self.prefix}{e}."

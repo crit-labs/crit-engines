@@ -576,6 +576,9 @@ class ComposedModel(Shape):
             if options["draft_head"] != "shared":
                 self.draft_matrix = self._head_slices(int(options["draft_head_slices"]), options["draft_head"],
                                                       head_name)
+        settle = getattr(self.experts, "settle", None)
+        if settle is not None:   # the last layer's experts, packed on the experts plugin's thread (moe: later)
+            settle()
         self.draft_bytes = self._draft_bytes(tied, embed_name) if self.mtp else 0
         self.head_shortlist, self.draft_shortlist = self._shortlists(context, head_name)
         # A drafter technique's head (feature_head: it reads the prompts' feature rows, the residual's tapped rows
