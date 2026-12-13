@@ -11,6 +11,7 @@ the plugin's life. In a captured prompt chunk (prompts:experts) the padding's ro
 read no expert and add nothing. With activations nvfp4 each NVFP4 layer runs as its stored matrices declare: W4A4
 where they carry input_scale, W4A16 where they do not (the facts name each layer's)."""
 import json
+import threading
 from pathlib import Path
 
 from crit_plugins.primitives import gated
@@ -116,7 +117,9 @@ class GroupedExperts:
         # The folder kept stores go in (restore, keep): the host's cache for files a plugin builds again
         self.cache = getattr(context, "cache", None)
         self.kept = {}           # layer -> how its store came: "restored" from the cache, "kept" into it, or why not
-        self._staging = []       # restore()'s host buffers, locked with the driver: [tensor, event] two at most
+        # restore()'s and _own()'s host buffers, locked with the driver, two at most: [size, tensor, the event of its
+        # last copy to the device, an Event set while keep() has no write of it pending]
+        self._staging = []
         # restore_ahead()'s reads: layer -> {"path", "done", "found": {"meta", "store", "event"} or None}
         self._ahead, self._ahead_ready, self._ahead_thread = {}, None, None
         self.layers = {}         # layer -> {"format", "bytes", "bundles": {expert: uint8}, "store", "captured"}
@@ -308,7 +311,7 @@ class GroupedExperts:
                     store = torch.empty_like(host, device=target)
                     store.copy_(host, non_blocking=True)
                     staged[2].record()
-                    entry["host"] = host   # keep()'s bytes, until the buffer's next use
+                    entry["host"] = host, staged[3]   # keep()'s bytes: the buffer is used again once they are written
                 else:
                     store = torch.stack(rows)
             if device is not None and store.device != torch.device(device):
@@ -340,7 +343,6 @@ class GroupedExperts:
         crosses the link on a stream of the thread's, and restore(layer, key) takes the layer's store as read (waiting
         for it where it is not there yet), so the model's other loads go on meanwhile instead of after each read.
         Returns how many layers were started: none without a cache folder or a CUDA device."""
-        import threading
         import torch
         if not self.cache or not self._cuda() or self.device is None or torch.device(self.device).type != "cuda":
             return 0
@@ -490,8 +492,9 @@ class GroupedExperts:
         return meta.get("facts") or {}
 
     def _stage(self, size):
-        """A host buffer of `size` bytes locked with the driver for restore(), the older of two (its last copy done
-        first), so a layer's file is read while the layer before it goes to the device; None where the driver locks
+        """A host buffer of `size` bytes locked with the driver for restore() and _own(), the older of two (its last copy
+        and keep()'s write of it done first), so a layer's file is read, or a layer packed, while the layer before it
+        goes to the device; [size, buffer, the event of its copy, keep()'s Event] or None where the driver locks
         no memory (restore then reads into pageable memory). The buffers go with the first forward()."""
         import torch
         from crit_plugins.memory import lock_host
@@ -499,19 +502,23 @@ class GroupedExperts:
             self._drop_staging()
         if len(self._staging) == 2:
             entry = self._staging.pop(0)
+            entry[3].wait()   # keep()'s write of the bytes packed into it
             entry[2].synchronize()
             self._staging.append(entry)
-            return [entry[0], entry[1][:size], entry[2]]
+            return [entry[0], entry[1][:size], entry[2], entry[3]]
         tensor = torch.empty(size, dtype=torch.uint8)
         if not lock_host(tensor):
             return None
-        entry = [size, tensor, torch.cuda.Event()]
+        written = threading.Event()
+        written.set()
+        entry = [size, tensor, torch.cuda.Event(), written]
         self._staging.append(entry)
-        return [size, tensor, entry[2]]
+        return list(entry)
 
     def _drop_staging(self):
         from crit_plugins.memory import unlock_host
-        for _, tensor, event in self._staging:
+        for _, tensor, event, written in self._staging:
+            written.wait()
             event.synchronize()
             unlock_host(tensor)
         self._staging = []
@@ -525,7 +532,7 @@ class GroupedExperts:
             self.kept[layer] = "no cache folder (the host's)" if path is None else "not loaded"
             return False
         store, format = self._own(layer)
-        host = self.layers[layer].pop("host", None)
+        host, written = self.layers[layer].pop("host", (None, None))
         from crit_plugins import disk_cache
         meta = path.with_suffix(".json")
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -535,17 +542,18 @@ class GroupedExperts:
             return False
         described = json.dumps({"experts": store.shape[0], "bytes": store.shape[1], "format": format,
                                 "declared": self.declared.get(layer), "facts": facts or {}}, sort_keys=True)
-        # The bytes are written on a thread of the plugin's (_write), so the load goes on meanwhile: a host copy of
-        # them (the staging buffer is reused by the next layer), a few layers queued at most.
-        data = host.clone() if host is not None else store.cpu()
-        self._writes(layer).put((layer, path, meta, data, described))
+        # The bytes are written on a thread of the plugin's (_write), so the load goes on meanwhile: from the staging
+        # buffer the layer was packed into, which _stage() then gives out again once they are written (a copy of
+        # them, a MoE model's 40 stores of 432 MB, took its first start 10 s), or a host copy of a device's store.
+        if host is not None:
+            written.clear()
+        self._writes(layer).put((layer, path, meta, host if host is not None else store.cpu(), written, described))
         self.kept[layer] = "kept"
         return True
 
     def _writes(self, layer):
         """keep()'s queue, its writing thread started with the first store kept."""
         import queue
-        import threading
         if getattr(self, "_queue", None) is None:
             self._queue = queue.Queue(maxsize=WRITES_QUEUED)
             self._writer = threading.Thread(target=self._write, name="grouped-experts-keep", daemon=True)
@@ -558,7 +566,7 @@ class GroupedExperts:
             item = self._queue.get()
             if item is None:
                 return
-            layer, path, meta, data, described = item
+            layer, path, meta, data, written, described = item
             temporary = path.with_suffix(".tmp")
             try:
                 data.numpy().tofile(temporary)
@@ -568,6 +576,9 @@ class GroupedExperts:
                 temporary.unlink(missing_ok=True)
                 disk_cache.forget(path)
                 self.kept[layer] = f"not written: {error}"
+            finally:
+                if written is not None:
+                    written.set()
 
     def kept_written(self):
         """Waits until every store keep() queued is written (close() does too)."""

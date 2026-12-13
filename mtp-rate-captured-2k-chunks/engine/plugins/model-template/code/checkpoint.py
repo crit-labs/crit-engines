@@ -81,6 +81,7 @@ class Checkpoint:
         self.headers, self.files = {}, {}
         self._held, self._buffer, self._reads = {}, None, {}   # hold(): {name: its offset in the buffer}, shard reads
         self._ahead, self._spare = None, None   # hold_next()'s read in flight; a buffer of the checkpoint's not in use
+        self._lent = False   # whether get() lends the tensors held (hold(lend=True))
         # prefetch(): {name: its offset in the memory}, the memory, whether it is locked with the driver
         self._fetched, self._prefetched, self._locked = {}, None, False
         self._wanted, self._used, self._hint = frozenset(), set(), None   # prefetch()'s names, those read, its hint
@@ -154,10 +155,12 @@ class Checkpoint:
         info = self.headers[name]
         at = self._held.get(name)
         if at is not None:   # held (hold()): its bytes copied out of the checkpoint's memory, which the next hold reuses
-            import torch
+            import torch       # (lent where hold() lends them: the memory itself, at its element alignment)
             dtype = getattr(torch, DTYPES[info.dtype])
             flat = torch.frombuffer(self._buffer, dtype=torch.uint8, count=info.nbytes, offset=at)
-            return flat.clone().view(dtype).reshape(tuple(info.shape)).to(device)
+            if not self._lent or at % dtype.itemsize:
+                flat = flat.clone()
+            return flat.view(dtype).reshape(tuple(info.shape)).to(device)
         if name in self._wanted:   # a name prefetch() was asked for, read now: the next load's hint keeps it
             self._used.add(name)
         at = self._fetched.get(name)
@@ -242,7 +245,7 @@ class Checkpoint:
             unlock_host(self._prefetched)
         self._fetched, self._prefetched, self._locked = {}, None, False
 
-    def hold(self, prefix):
+    def hold(self, prefix, lend=False):
         """Reads the bytes of every tensor named `prefix`... into memory of the checkpoint's own, past the OS's page
         cache (Core's host reads: direct, at a queue depth), and serves get() of those names from it until the next
         hold() or release(). For tensors read once on their way elsewhere (a layer's routed experts, packed into an
@@ -251,7 +254,11 @@ class Checkpoint:
         page (65 GiB of experts filled their store at 130 MB/s beside them). For the same reason the page cache's
         copy of a shard is dropped at the shard's first hold (whatever read it before: a hash of the model's files):
         the bytes are read past it from now on. Returns the bytes held; 0, and the mappings serve as before, where
-        no tensor has the prefix."""
+        no tensor has the prefix. lend: get() of the names held hands out views of that memory instead of copies,
+        good until the next hold() or release(), for a caller that copies what it is given (an experts plugin that
+        packs its bundles on the host), where each of a layer's thousands of tensors was copied only to be packed
+        (a MoE model's 3,072 a layer: 0.14 s of its 0.4 s of packing)."""
+        self._lent = lend
         ahead, self._ahead = self._ahead, None
         if ahead is not None:   # hold_next()'s read: taken where it read this prefix, else waited for and let go
             ahead["thread"].join()

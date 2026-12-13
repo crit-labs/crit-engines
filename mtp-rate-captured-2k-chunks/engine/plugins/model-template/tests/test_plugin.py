@@ -513,6 +513,20 @@ class CheckpointTests(PluginTestCase):
                                      name)
                 ck.release()
                 self.assertEqual(ck._held, {})
+            # lent (hold(lend=True)): the held memory itself where the tensor's offset keeps its element alignment, the
+            # same tensor; a copy otherwise and without lend
+            for lend in (False, True):
+                ck.hold("layers.0.experts.", lend=lend)
+                for name in held:
+                    found, at = ck.get(name, "cpu"), ck._held[name]
+                    self.assertTrue(torch.equal(found.contiguous().view(-1).view(torch.uint8),
+                                                mapped[name].contiguous().view(-1).view(torch.uint8)), name)
+                    before = found.contiguous().view(-1).view(torch.uint8)[0].item()
+                    ck._buffer[at] ^= 0xFF
+                    after = found.contiguous().view(-1).view(torch.uint8)[0].item()
+                    ck._buffer[at] ^= 0xFF
+                    self.assertEqual(after != before, lend and at % found.element_size() == 0, (name, lend))
+                ck.release()
             self.assertEqual(ck.hold("layers.9."), 0)   # nothing of that name: the mappings serve
             ck.close()
             # Tensors read in place keep the files mapped, and Windows deletes no mapped file.

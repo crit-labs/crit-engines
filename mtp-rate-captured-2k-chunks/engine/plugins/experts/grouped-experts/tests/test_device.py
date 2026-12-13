@@ -77,7 +77,7 @@ class DeviceExpertsTests(PluginTestCase):
         self.torch = __import__("torch") if self.device() else None
 
     def experts(self, fmt, activations="bf16", kernel=True, E=6, seed=0, arithmetic="tensor", layer=3, inputs=True,
-                into=None):
+                into=None, where=None):
         """A plugin (or `into`) with E experts of `fmt` loaded in `layer`, their matrices carrying input_scale (each
         expert's pair kept in self.inputs) unless inputs is False."""
         torch = self.torch
@@ -88,8 +88,8 @@ class DeviceExpertsTests(PluginTestCase):
         for e in range(E):
             ins = (float(torch.rand(1, generator=g)) * 200 + 300, float(torch.rand(1, generator=g)) * 40 + 20)
             self.inputs[e] = ins
-            experts.load(layer, e, on(stored(fmt, 2 * I, H, g, ins[0] if inputs else None), self.device()),
-                         on(stored(fmt, H, I, g, ins[1] if inputs else None), self.device()), fmt)
+            experts.load(layer, e, on(stored(fmt, 2 * I, H, g, ins[0] if inputs else None), where or self.device()),
+                         on(stored(fmt, H, I, g, ins[1] if inputs else None), where or self.device()), fmt)
         return experts
 
     def routes(self, T, top, E, seed, holes=True):
@@ -150,6 +150,150 @@ class DeviceExpertsTests(PluginTestCase):
                     ref = self.reference(experts, fmt, x, ids, w, activations == "nvfp4")
                     err = float((out - ref).abs().max() / ref.abs().max())
                     self.assertLess(err, 3e-2 if activations == "nvfp4" else 5e-3, (fmt, activations, kernel))
+
+    def test_a_kept_store_is_restored_whole_for_the_same_key_only(self):
+        # keep() writes a loaded layer's store into the host's cache (context.cache); a later plugin restores the same
+        # bytes, format and declared activations for the same key, and nothing for another key or without a cache.
+        import os
+        from pathlib import Path
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+        torch = self.torch
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {
+                "CRIT_PLUGIN_CACHE_LEDGER": str(Path(folder) / "ledger.json"), "CRIT_DISK_FLOOR_GIB": "0"}):
+            context = SimpleNamespace(cache=Path(folder) / "cache", device=self.device())
+            options = {"activations": "nvfp4", "kernel": False}
+            first = self.assemble(USE, options, context=context)["experts"]
+            self.experts("nvfp4", "nvfp4", False, into=first)
+            key = {"tensors": [["layers.3.mlp.experts.0.gate_proj.weight", "model.safetensors", 1, 2, 3, 4]]}
+            self.assertTrue(first.keep(3, key, {"draft_experts": "stored bf16"}))
+            first.kept_written()   # written on the plugin's own thread
+            store, fmt = first._own(3)
+            again = self.assemble(USE, options, context=context)["experts"]
+            self.assertIsNone(again.restore(3, {**key, "count": 7}))
+            self.assertEqual(again.restore(3, key), {"draft_experts": "stored bf16"})
+            restored, restored_fmt = again._own(3)
+            self.assertEqual(restored_fmt, fmt)
+            self.assertTrue(torch.equal(restored.cpu(), store.cpu()))
+            self.assertEqual(again.declared, first.declared)
+            x, ids, w = self.routes(5, 3, 6, 2)
+            self.assertTrue(torch.equal(again.forward(3, x, ids, w), first.forward(3, x, ids, w)))
+            none = self.assemble(USE, options, context=SimpleNamespace(cache=None, device=self.device()))["experts"]
+            self.assertIsNone(none.restore(3, key))
+            self.assertFalse(none.keep(3, key))
+
+    def test_keep_writes_a_layer_packed_into_a_staging_buffer_from_there(self):
+        # _own() packs a host-packed layer into a staging buffer on its way to the device; keep() writes the layer's
+        # file from that buffer (no copy of it), and says the buffer is free again once the file is written.
+        import os
+        import threading
+        from pathlib import Path
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {
+                "CRIT_PLUGIN_CACHE_LEDGER": str(Path(folder) / "ledger.json"), "CRIT_DISK_FLOOR_GIB": "0"}):
+            context = SimpleNamespace(cache=Path(folder) / "cache", device=self.device())
+            experts = self.assemble(USE, {"activations": "nvfp4", "kernel": False}, context=context)["experts"]
+            self.experts("nvfp4", "nvfp4", False, into=experts)
+            store, _ = experts._own(3)
+            staged = store.cpu().clone()
+            staged[0, 0] ^= 1   # other bytes than the store's: the file comes from here
+            written = threading.Event()
+            written.set()
+            experts.layers[3]["host"] = staged, written
+            key = {"tensors": [["layers.3.mlp.experts.0.gate_proj.weight", "model.safetensors", 1, 2, 3, 4]]}
+            self.assertTrue(experts.keep(3, key))
+            experts.kept_written()
+            self.assertTrue(written.is_set())
+            self.assertEqual(experts._kept_path(key).read_bytes(), staged.numpy().tobytes())
+
+    def test_a_staging_buffer_is_given_out_again_once_keeps_write_of_it_is_done(self):
+        import threading
+        import time
+        from types import SimpleNamespace
+        from unittest import mock
+        experts = self.assemble(USE, {"activations": "nvfp4", "kernel": False},
+                                context=SimpleNamespace(cache=None, device=self.device()))["experts"]
+
+        class Event:   # a copy's event, done at once
+            def record(self):
+                pass
+
+            def synchronize(self):
+                pass
+        with mock.patch("crit_plugins.memory.lock_host", return_value=True), \
+                mock.patch("crit_plugins.memory.unlock_host"), mock.patch("torch.cuda.Event", Event):
+            first, second = experts._stage(64), experts._stage(64)
+            self.assertNotEqual(first[1].data_ptr(), second[1].data_ptr())
+            first[3].clear()   # keep() handed it to its writer
+            got = []
+            waiting = threading.Thread(target=lambda: got.append(experts._stage(64)))
+            waiting.start()
+            time.sleep(0.3)
+            self.assertEqual(got, [], "not while its write is pending")
+            first[3].set()
+            waiting.join(5)
+            self.assertEqual(got[0][1].data_ptr(), first[1].data_ptr())
+            experts._drop_staging()
+
+    def test_experts_given_on_the_host_make_the_store_device_tensors_make(self):
+        # packs_on_host: host tensors are packed on the host and the layer's store crosses to the device whole, the
+        # same bytes, on the same device, as the bundles packed from device tensors.
+        torch = self.torch
+        if not str(self.device()).startswith("cuda"):
+            self.skipTest("host packing is for a CUDA device's store")
+        from types import SimpleNamespace
+        context = SimpleNamespace(cache=None, device=self.device())   # the engine names the store's device
+        for fmt, activations in CASES:
+            with self.subTest(fmt=fmt, activations=activations):
+                made = [self.assemble(USE, {"activations": activations, "kernel": False, "arithmetic": "tensor"},
+                                      context=context)["experts"] for _ in range(2)]
+                there = self.experts(fmt, activations, False, into=made[0])
+                here = self.experts(fmt, activations, False, into=made[1], where="cpu")
+                a, b = there._own(3)[0], here._own(3)[0]
+                self.assertEqual((a.device, a.shape), (b.device, b.shape))
+                self.assertTrue(torch.equal(a.cpu(), b.cpu()), fmt)
+                self.assertEqual(there.declared, here.declared)
+
+    def test_stores_read_ahead_are_the_stores_restore_reads(self):
+        # restore_ahead() reads the kept stores of the layers it is given on a thread of its own; restore() then takes
+        # each as read (the same bytes, format and facts), and a layer whose key differs is restored as before.
+        import os
+        from pathlib import Path
+        import tempfile
+        from types import SimpleNamespace
+        from unittest import mock
+        torch = self.torch
+        if not str(self.device()).startswith("cuda"):
+            self.skipTest("reads ahead go to a CUDA device")
+        with tempfile.TemporaryDirectory() as folder, mock.patch.dict(os.environ, {
+                "CRIT_PLUGIN_CACHE_LEDGER": str(Path(folder) / "ledger.json"), "CRIT_DISK_FLOOR_GIB": "0"}):
+            context = SimpleNamespace(cache=Path(folder) / "cache", device=self.device())
+            options = {"activations": "nvfp4", "kernel": False}
+            first = self.assemble(USE, options, context=context)["experts"]
+            self.experts("nvfp4", "nvfp4", False, into=first)
+            keys = {layer: {"tensors": [[f"layers.{layer}.mlp.experts.0.gate_proj.weight", "m.safetensors", 1, 2, 3,
+                                         4]]} for layer in (3, 4)}
+            self.assertTrue(first.keep(3, keys[3], {"draft_experts": None}))
+            first.kept_written()
+            store, fmt = first._own(3)
+            again = self.assemble(USE, options, context=context)["experts"]
+            self.assertEqual(again.restore_ahead([(3, keys[3]), (4, keys[4])]), 2)
+            self.assertIsNone(again.restore(4, keys[4]), "no store was kept for layer 4")
+            self.assertEqual(again.restore(3, keys[3]), {"draft_experts": None})
+            restored, restored_fmt = again._own(3)
+            self.assertEqual(restored_fmt, fmt)
+            self.assertTrue(torch.equal(restored.cpu(), store.cpu()))
+            x, ids, w = self.routes(5, 3, 6, 2)
+            self.assertTrue(torch.equal(again.forward(3, x, ids, w), first.forward(3, x, ids, w)))
+            other = self.assemble(USE, options, context=context)["experts"]
+            other.restore_ahead([(3, {**keys[3], "count": 7})])
+            self.assertIsNone(other.restore(3, {**keys[3], "count": 7}))
+            self.assertEqual(other.restore(3, keys[3]), {"draft_experts": None}, "another key: read as before")
+            other.close()
+            again.close()
 
     def test_the_declared_arithmetic_matches_the_fp64_reference_and_keeps_its_bits(self):
         torch = self.torch

@@ -140,9 +140,14 @@ class MoE:
                 if facts.get("decoded"):
                     m.__dict__.setdefault("experts_decoded", set()).add(self.layer)
                 return
+        # An experts plugin that packs host tensors for its device's store (packs_on_host: grouped-experts) is given
+        # the target layers' experts on the host, and sends each layer's store across whole; a draft layer's experts,
+        # re-encoded on the device, still come there.
+        packs = device != "cpu" and getattr(m.experts, "packs_on_host", False) and self.layer != m.layers
+        read = "cpu" if packs else device
         hold = getattr(m.ck, "hold", None)
         if hold is not None:   # the layer's experts, read once and packed elsewhere: past the page cache, at once
-            hold(self.prefix)
+            hold(self.prefix, lend=packs)   # its packing copies them: they are lent, not copied for it
             # the next layer's experts read from the drive while this layer's pack: a load that packs one layer
             # (its stores not kept, or kept by other code) packs them all, as a rule
             following = getattr(m, "experts_prefix", None)
@@ -150,11 +155,6 @@ class MoE:
             if after is not None and hasattr(m.ck, "hold_next"):
                 m.ck.hold_next(after)
         before = getattr(m, "draft_experts", None)
-        # An experts plugin that packs host tensors for its device's store (packs_on_host: grouped-experts) is given
-        # the target layers' experts on the host, and sends each layer's store across whole; a draft layer's experts,
-        # re-encoded on the device, still come there.
-        read = "cpu" if (device != "cpu" and getattr(m.experts, "packs_on_host", False)
-                         and self.layer != m.layers) else device
         try:
             self._load_experts(read)
         finally:
