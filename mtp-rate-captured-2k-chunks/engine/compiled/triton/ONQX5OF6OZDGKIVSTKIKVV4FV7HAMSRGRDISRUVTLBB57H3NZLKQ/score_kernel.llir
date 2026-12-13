@@ -1,0 +1,532 @@
+; ModuleID = 'LLVMDialectModule'
+source_filename = "LLVMDialectModule"
+target datalayout = "e-p3:32:32-p4:32:32-p5:32:32-p6:32:32-p7:32:32-i64:64-i128:128-i256:256-v16:16-v32:32-n16:32:64"
+
+@global_smem = external addrspace(3) global [0 x i8], align 16
+
+; Function Attrs: nounwind
+define ptx_kernel void @score_kernel(ptr addrspace(1) %0, ptr addrspace(1) %1, ptr addrspace(1) readnone captures(none) %2, ptr addrspace(1) readnone captures(none) %3, ptr addrspace(1) %4, ptr addrspace(1) %5, ptr addrspace(1) %6, i32 %7, i32 %8, i32 %9, float %10, i32 %11, i32 %12, i32 %13, i32 %14, i32 %15, i32 %16, ptr addrspace(1) readnone captures(none) %17, ptr addrspace(1) readnone captures(none) %18) local_unnamed_addr #0 !dbg !4 {
+  %20 = tail call i32 asm sideeffect "griddepcontrol.wait; // dummy $0", "=r"() #6, !dbg !15
+  %21 = tail call i32 asm sideeffect "griddepcontrol.launch_dependents; // dummy $0", "=r"() #6, !dbg !18
+  %22 = tail call i32 @llvm.nvvm.read.ptx.sreg.ctaid.x(), !dbg !19
+  %23 = tail call i32 @llvm.nvvm.read.ptx.sreg.ctaid.y(), !dbg !20
+  %24 = shl nuw i32 %22, 1, !dbg !21
+  %25 = tail call i32 @llvm.nvvm.read.ptx.sreg.tid.x(), !dbg !22
+  %26 = and i32 %25, 64, !dbg !22
+  %27 = lshr exact i32 %26, 6, !dbg !22
+  %28 = and i32 %25, 1, !dbg !22
+  %29 = or disjoint i32 %27, %24, !dbg !21
+  %30 = or disjoint i32 %24, %28, !dbg !21
+  %31 = icmp slt i32 %29, %7, !dbg !23
+  %32 = icmp slt i32 %30, %7, !dbg !23
+  %33 = sext i32 %29 to i64, !dbg !24
+  %34 = getelementptr [4 x i8], ptr addrspace(1) %4, i64 %33, !dbg !24
+  %35 = sext i32 %30 to i64, !dbg !24
+  %36 = getelementptr [4 x i8], ptr addrspace(1) %4, i64 %35, !dbg !24
+  %37 = tail call i32 asm sideeffect "mov.u32 $0, 0x0;\0A\09@$2 ld.global.b32 { $0 }, [ $1 + 0 ];", "=r,l,b"(ptr addrspace(1) %34, i1 %31) #6, !dbg !25
+  %38 = tail call i32 asm sideeffect "mov.u32 $0, 0x0;\0A\09@$2 ld.global.b32 { $0 }, [ $1 + 0 ];", "=r,l,b"(ptr addrspace(1) %36, i1 %32) #6, !dbg !25
+  %39 = shl nuw nsw i32 %23, 6, !dbg !26
+  %40 = tail call i32 @llvm.nvvm.shfl.sync.bfly.i32(i32 -1, i32 %38, i32 1, i32 31), !dbg !27
+  %41 = tail call i32 @llvm.smax.i32(i32 %38, i32 %40), !dbg !31
+  %42 = icmp slt i32 %39, %41, !dbg !32
+  br i1 %42, label %43, label %417, !dbg !33
+
+43:                                               ; preds = %19
+  %44 = and i32 %25, 63, !dbg !34
+  %45 = or disjoint i32 %39, %44, !dbg !26
+  %46 = icmp slt i32 %45, %8, !dbg !35
+  %47 = and i32 %25, 112, !dbg !34
+  %48 = lshr exact i32 %47, 4, !dbg !34
+  %49 = or disjoint i32 %39, %48, !dbg !26
+  %50 = or disjoint i32 %49, 56, !dbg !26
+  %51 = icmp slt i32 %50, %8, !dbg !35
+  %52 = or disjoint i32 %49, 48, !dbg !26
+  %53 = icmp slt i32 %52, %8, !dbg !35
+  %54 = or disjoint i32 %49, 40, !dbg !26
+  %55 = icmp slt i32 %54, %8, !dbg !35
+  %56 = or disjoint i32 %49, 32, !dbg !26
+  %57 = icmp slt i32 %56, %8, !dbg !35
+  %58 = or disjoint i32 %49, 24, !dbg !26
+  %59 = icmp slt i32 %58, %8, !dbg !35
+  %60 = or disjoint i32 %49, 16, !dbg !26
+  %61 = icmp slt i32 %60, %8, !dbg !35
+  %62 = or disjoint i32 %49, 8, !dbg !26
+  %63 = icmp slt i32 %62, %8, !dbg !35
+  %64 = icmp slt i32 %49, %8, !dbg !35
+  %65 = shl i32 %22, 3, !dbg !36
+  %66 = or disjoint i32 %48, %65, !dbg !36
+  %67 = sdiv i32 %66, 4, !dbg !37
+  %68 = mul i32 %67, 4, !dbg !38
+  %.decomposed = sub i32 %66, %68, !dbg !38
+  %69 = icmp slt i32 %67, %7, !dbg !39
+  %70 = sext i32 %67 to i64, !dbg !40
+  %71 = sext i32 %11 to i64, !dbg !40
+  %72 = mul nsw i64 %71, %70, !dbg !40
+  %73 = getelementptr [2 x i8], ptr addrspace(1) %0, i64 %72, !dbg !41
+  %74 = mul i32 %12, %.decomposed, !dbg !42
+  %75 = sext i32 %74 to i64, !dbg !41
+  %76 = getelementptr [2 x i8], ptr addrspace(1) %73, i64 %75, !dbg !41
+  %77 = shl nuw nsw i32 %25, 3, !dbg !43
+  %78 = and i32 %77, 120, !dbg !43
+  %79 = zext nneg i32 %78 to i64, !dbg !41
+  %80 = getelementptr [2 x i8], ptr addrspace(1) %76, i64 %79, !dbg !41
+  %81 = tail call { i32, i32, i32, i32 } asm sideeffect "mov.u32 $0, $4;\0A\09mov.u32 $1, $5;\0A\09mov.u32 $2, $6;\0A\09mov.u32 $3, $7;\0A\09@$9 ld.global.v4.b32 { $0, $1, $2, $3 }, [ $8 + 0 ];", "=r,=r,=r,=r,r,r,r,r,l,b"(i32 0, i32 0, i32 0, i32 0, ptr addrspace(1) %80, i1 %69) #6, !dbg !44
+  %82 = extractvalue { i32, i32, i32, i32 } %81, 0, !dbg !44
+  %83 = extractvalue { i32, i32, i32, i32 } %81, 1, !dbg !44
+  %84 = extractvalue { i32, i32, i32, i32 } %81, 2, !dbg !44
+  %85 = extractvalue { i32, i32, i32, i32 } %81, 3, !dbg !44
+  %86 = shl nuw nsw i32 %25, 4, !dbg !44
+  %87 = and i32 %86, 2032, !dbg !44
+  %88 = xor i32 %87, %47, !dbg !44
+  %89 = getelementptr inbounds nuw i8, ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @global_smem, i32 8192), i32 %88, !dbg !44
+  tail call void asm sideeffect "st.shared::cta.v4.b32 [ $0 + 0 ], { $1, $2, $3, $4 };", "r,r,r,r,r"(ptr addrspace(3) %89, i32 %82, i32 %83, i32 %84, i32 %85) #6, !dbg !44
+  %90 = sdiv i32 %24, %9, !dbg !45
+  %91 = sext i32 %90 to i64, !dbg !46
+  %92 = sext i32 %16 to i64, !dbg !46
+  %93 = mul nsw i64 %91, %92, !dbg !46
+  %94 = getelementptr [8 x i8], ptr addrspace(1) %6, i64 %93, !dbg !47
+  %95 = zext nneg i32 %49 to i64, !dbg !47
+  %96 = getelementptr [8 x i8], ptr addrspace(1) %94, i64 %95, !dbg !47
+  %97 = zext nneg i32 %62 to i64, !dbg !47
+  %98 = getelementptr [8 x i8], ptr addrspace(1) %94, i64 %97, !dbg !47
+  %99 = zext nneg i32 %60 to i64, !dbg !47
+  %100 = getelementptr [8 x i8], ptr addrspace(1) %94, i64 %99, !dbg !47
+  %101 = zext nneg i32 %58 to i64, !dbg !47
+  %102 = getelementptr [8 x i8], ptr addrspace(1) %94, i64 %101, !dbg !47
+  %103 = zext nneg i32 %56 to i64, !dbg !47
+  %104 = getelementptr [8 x i8], ptr addrspace(1) %94, i64 %103, !dbg !47
+  %105 = zext nneg i32 %54 to i64, !dbg !47
+  %106 = getelementptr [8 x i8], ptr addrspace(1) %94, i64 %105, !dbg !47
+  %107 = zext nneg i32 %52 to i64, !dbg !47
+  %108 = getelementptr [8 x i8], ptr addrspace(1) %94, i64 %107, !dbg !47
+  %109 = zext nneg i32 %50 to i64, !dbg !47
+  %110 = getelementptr [8 x i8], ptr addrspace(1) %94, i64 %109, !dbg !47
+  %111 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %96, i1 %64) #6, !dbg !48
+  %112 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %98, i1 %63) #6, !dbg !48
+  %113 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %100, i1 %61) #6, !dbg !48
+  %114 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %102, i1 %59) #6, !dbg !48
+  %115 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %104, i1 %57) #6, !dbg !48
+  %116 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %106, i1 %55) #6, !dbg !48
+  %117 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %108, i1 %53) #6, !dbg !48
+  %118 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %110, i1 %51) #6, !dbg !48
+  %119 = sext i32 %13 to i64, !dbg !49
+  %120 = mul i64 %111, %119, !dbg !49
+  %121 = mul i64 %112, %119, !dbg !49
+  %122 = mul i64 %113, %119, !dbg !49
+  %123 = mul i64 %114, %119, !dbg !49
+  %124 = mul i64 %115, %119, !dbg !49
+  %125 = mul i64 %116, %119, !dbg !49
+  %126 = mul i64 %117, %119, !dbg !49
+  %127 = mul i64 %118, %119, !dbg !49
+  %128 = getelementptr [2 x i8], ptr addrspace(1) %1, i64 %120, !dbg !50
+  %129 = getelementptr [2 x i8], ptr addrspace(1) %1, i64 %121, !dbg !50
+  %130 = getelementptr [2 x i8], ptr addrspace(1) %1, i64 %122, !dbg !50
+  %131 = getelementptr [2 x i8], ptr addrspace(1) %1, i64 %123, !dbg !50
+  %132 = getelementptr [2 x i8], ptr addrspace(1) %1, i64 %124, !dbg !50
+  %133 = getelementptr [2 x i8], ptr addrspace(1) %1, i64 %125, !dbg !50
+  %134 = getelementptr [2 x i8], ptr addrspace(1) %1, i64 %126, !dbg !50
+  %135 = getelementptr [2 x i8], ptr addrspace(1) %1, i64 %127, !dbg !50
+  %136 = getelementptr [2 x i8], ptr addrspace(1) %128, i64 %79, !dbg !50
+  %137 = getelementptr [2 x i8], ptr addrspace(1) %129, i64 %79, !dbg !50
+  %138 = getelementptr [2 x i8], ptr addrspace(1) %130, i64 %79, !dbg !50
+  %139 = getelementptr [2 x i8], ptr addrspace(1) %131, i64 %79, !dbg !50
+  %140 = getelementptr [2 x i8], ptr addrspace(1) %132, i64 %79, !dbg !50
+  %141 = getelementptr [2 x i8], ptr addrspace(1) %133, i64 %79, !dbg !50
+  %142 = getelementptr [2 x i8], ptr addrspace(1) %134, i64 %79, !dbg !50
+  %143 = getelementptr [2 x i8], ptr addrspace(1) %135, i64 %79, !dbg !50
+  %144 = tail call { i32, i32, i32, i32 } asm sideeffect "mov.u32 $0, $4;\0A\09mov.u32 $1, $5;\0A\09mov.u32 $2, $6;\0A\09mov.u32 $3, $7;\0A\09@$9 ld.global.v4.b32 { $0, $1, $2, $3 }, [ $8 + 0 ];", "=r,=r,=r,=r,r,r,r,r,l,b"(i32 0, i32 0, i32 0, i32 0, ptr addrspace(1) %136, i1 %64) #6, !dbg !51
+  %145 = extractvalue { i32, i32, i32, i32 } %144, 0, !dbg !51
+  %146 = extractvalue { i32, i32, i32, i32 } %144, 1, !dbg !51
+  %147 = extractvalue { i32, i32, i32, i32 } %144, 2, !dbg !51
+  %148 = extractvalue { i32, i32, i32, i32 } %144, 3, !dbg !51
+  %149 = tail call { i32, i32, i32, i32 } asm sideeffect "mov.u32 $0, $4;\0A\09mov.u32 $1, $5;\0A\09mov.u32 $2, $6;\0A\09mov.u32 $3, $7;\0A\09@$9 ld.global.v4.b32 { $0, $1, $2, $3 }, [ $8 + 0 ];", "=r,=r,=r,=r,r,r,r,r,l,b"(i32 0, i32 0, i32 0, i32 0, ptr addrspace(1) %137, i1 %63) #6, !dbg !51
+  %150 = extractvalue { i32, i32, i32, i32 } %149, 0, !dbg !51
+  %151 = extractvalue { i32, i32, i32, i32 } %149, 1, !dbg !51
+  %152 = extractvalue { i32, i32, i32, i32 } %149, 2, !dbg !51
+  %153 = extractvalue { i32, i32, i32, i32 } %149, 3, !dbg !51
+  %154 = tail call { i32, i32, i32, i32 } asm sideeffect "mov.u32 $0, $4;\0A\09mov.u32 $1, $5;\0A\09mov.u32 $2, $6;\0A\09mov.u32 $3, $7;\0A\09@$9 ld.global.v4.b32 { $0, $1, $2, $3 }, [ $8 + 0 ];", "=r,=r,=r,=r,r,r,r,r,l,b"(i32 0, i32 0, i32 0, i32 0, ptr addrspace(1) %138, i1 %61) #6, !dbg !51
+  %155 = extractvalue { i32, i32, i32, i32 } %154, 0, !dbg !51
+  %156 = extractvalue { i32, i32, i32, i32 } %154, 1, !dbg !51
+  %157 = extractvalue { i32, i32, i32, i32 } %154, 2, !dbg !51
+  %158 = extractvalue { i32, i32, i32, i32 } %154, 3, !dbg !51
+  %159 = tail call { i32, i32, i32, i32 } asm sideeffect "mov.u32 $0, $4;\0A\09mov.u32 $1, $5;\0A\09mov.u32 $2, $6;\0A\09mov.u32 $3, $7;\0A\09@$9 ld.global.v4.b32 { $0, $1, $2, $3 }, [ $8 + 0 ];", "=r,=r,=r,=r,r,r,r,r,l,b"(i32 0, i32 0, i32 0, i32 0, ptr addrspace(1) %139, i1 %59) #6, !dbg !51
+  %160 = extractvalue { i32, i32, i32, i32 } %159, 0, !dbg !51
+  %161 = extractvalue { i32, i32, i32, i32 } %159, 1, !dbg !51
+  %162 = extractvalue { i32, i32, i32, i32 } %159, 2, !dbg !51
+  %163 = extractvalue { i32, i32, i32, i32 } %159, 3, !dbg !51
+  %164 = tail call { i32, i32, i32, i32 } asm sideeffect "mov.u32 $0, $4;\0A\09mov.u32 $1, $5;\0A\09mov.u32 $2, $6;\0A\09mov.u32 $3, $7;\0A\09@$9 ld.global.v4.b32 { $0, $1, $2, $3 }, [ $8 + 0 ];", "=r,=r,=r,=r,r,r,r,r,l,b"(i32 0, i32 0, i32 0, i32 0, ptr addrspace(1) %140, i1 %57) #6, !dbg !51
+  %165 = extractvalue { i32, i32, i32, i32 } %164, 0, !dbg !51
+  %166 = extractvalue { i32, i32, i32, i32 } %164, 1, !dbg !51
+  %167 = extractvalue { i32, i32, i32, i32 } %164, 2, !dbg !51
+  %168 = extractvalue { i32, i32, i32, i32 } %164, 3, !dbg !51
+  %169 = tail call { i32, i32, i32, i32 } asm sideeffect "mov.u32 $0, $4;\0A\09mov.u32 $1, $5;\0A\09mov.u32 $2, $6;\0A\09mov.u32 $3, $7;\0A\09@$9 ld.global.v4.b32 { $0, $1, $2, $3 }, [ $8 + 0 ];", "=r,=r,=r,=r,r,r,r,r,l,b"(i32 0, i32 0, i32 0, i32 0, ptr addrspace(1) %141, i1 %55) #6, !dbg !51
+  %170 = extractvalue { i32, i32, i32, i32 } %169, 0, !dbg !51
+  %171 = extractvalue { i32, i32, i32, i32 } %169, 1, !dbg !51
+  %172 = extractvalue { i32, i32, i32, i32 } %169, 2, !dbg !51
+  %173 = extractvalue { i32, i32, i32, i32 } %169, 3, !dbg !51
+  %174 = tail call { i32, i32, i32, i32 } asm sideeffect "mov.u32 $0, $4;\0A\09mov.u32 $1, $5;\0A\09mov.u32 $2, $6;\0A\09mov.u32 $3, $7;\0A\09@$9 ld.global.v4.b32 { $0, $1, $2, $3 }, [ $8 + 0 ];", "=r,=r,=r,=r,r,r,r,r,l,b"(i32 0, i32 0, i32 0, i32 0, ptr addrspace(1) %142, i1 %53) #6, !dbg !51
+  %175 = extractvalue { i32, i32, i32, i32 } %174, 0, !dbg !51
+  %176 = extractvalue { i32, i32, i32, i32 } %174, 1, !dbg !51
+  %177 = extractvalue { i32, i32, i32, i32 } %174, 2, !dbg !51
+  %178 = extractvalue { i32, i32, i32, i32 } %174, 3, !dbg !51
+  %179 = tail call { i32, i32, i32, i32 } asm sideeffect "mov.u32 $0, $4;\0A\09mov.u32 $1, $5;\0A\09mov.u32 $2, $6;\0A\09mov.u32 $3, $7;\0A\09@$9 ld.global.v4.b32 { $0, $1, $2, $3 }, [ $8 + 0 ];", "=r,=r,=r,=r,r,r,r,r,l,b"(i32 0, i32 0, i32 0, i32 0, ptr addrspace(1) %143, i1 %51) #6, !dbg !51
+  %180 = extractvalue { i32, i32, i32, i32 } %179, 0, !dbg !51
+  %181 = extractvalue { i32, i32, i32, i32 } %179, 1, !dbg !51
+  %182 = extractvalue { i32, i32, i32, i32 } %179, 2, !dbg !51
+  %183 = extractvalue { i32, i32, i32, i32 } %179, 3, !dbg !51
+  %184 = shl nuw nsw i32 %25, 6, !dbg !52
+  %185 = and i32 %184, 7680, !dbg !52
+  %186 = and i32 %25, 7, !dbg !52
+  %187 = shl nuw nsw i32 %186, 4, !dbg !52
+  %188 = or disjoint i32 %185, %187, !dbg !52
+  %189 = xor i32 %188, %47, !dbg !52
+  %190 = getelementptr inbounds nuw i8, ptr addrspace(3) @global_smem, i32 %189, !dbg !52
+  tail call void asm sideeffect "st.shared::cta.v4.b32 [ $0 + 0 ], { $1, $2, $3, $4 };", "r,r,r,r,r"(ptr addrspace(3) %190, i32 %145, i32 %146, i32 %147, i32 %148) #6, !dbg !52
+  %191 = getelementptr inbounds nuw i8, ptr addrspace(3) %190, i32 128, !dbg !52
+  tail call void asm sideeffect "st.shared::cta.v4.b32 [ $0 + 0 ], { $1, $2, $3, $4 };", "r,r,r,r,r"(ptr addrspace(3) nonnull %191, i32 %150, i32 %151, i32 %152, i32 %153) #6, !dbg !52
+  %192 = getelementptr inbounds nuw i8, ptr addrspace(3) %190, i32 256, !dbg !52
+  tail call void asm sideeffect "st.shared::cta.v4.b32 [ $0 + 0 ], { $1, $2, $3, $4 };", "r,r,r,r,r"(ptr addrspace(3) nonnull %192, i32 %155, i32 %156, i32 %157, i32 %158) #6, !dbg !52
+  %193 = getelementptr inbounds nuw i8, ptr addrspace(3) %190, i32 384, !dbg !52
+  tail call void asm sideeffect "st.shared::cta.v4.b32 [ $0 + 0 ], { $1, $2, $3, $4 };", "r,r,r,r,r"(ptr addrspace(3) nonnull %193, i32 %160, i32 %161, i32 %162, i32 %163) #6, !dbg !52
+  tail call void @llvm.nvvm.barrier.cta.sync.aligned.all(i32 0), !dbg !52
+  %194 = shl nuw nsw i32 %186, 10, !dbg !52
+  %195 = and i32 %25, 96, !dbg !52
+  %196 = shl nuw nsw i32 %195, 2, !dbg !52
+  %197 = and i32 %25, 24, !dbg !52
+  %198 = shl nuw nsw i32 %197, 1, !dbg !52
+  %199 = or disjoint i32 %187, %196, !dbg !52
+  %200 = xor i32 %199, %198, !dbg !52
+  %201 = or disjoint i32 %200, %194, !dbg !52
+  %202 = getelementptr inbounds nuw i8, ptr addrspace(3) @global_smem, i32 %201, !dbg !52
+  %203 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) %202), !dbg !52
+  %204 = extractvalue { i32, i32, i32, i32 } %203, 0, !dbg !52
+  %205 = extractvalue { i32, i32, i32, i32 } %203, 1, !dbg !52
+  %206 = extractvalue { i32, i32, i32, i32 } %203, 2, !dbg !52
+  %207 = extractvalue { i32, i32, i32, i32 } %203, 3, !dbg !52
+  %208 = getelementptr inbounds nuw i8, ptr addrspace(3) %202, i32 512, !dbg !52
+  %209 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) nonnull %208), !dbg !52
+  %210 = extractvalue { i32, i32, i32, i32 } %209, 0, !dbg !52
+  %211 = extractvalue { i32, i32, i32, i32 } %209, 1, !dbg !52
+  %212 = extractvalue { i32, i32, i32, i32 } %209, 2, !dbg !52
+  %213 = extractvalue { i32, i32, i32, i32 } %209, 3, !dbg !52
+  %214 = xor i32 %201, 64, !dbg !52
+  %215 = getelementptr inbounds nuw i8, ptr addrspace(3) @global_smem, i32 %214, !dbg !52
+  %216 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) %215), !dbg !52
+  %217 = extractvalue { i32, i32, i32, i32 } %216, 0, !dbg !52
+  %218 = extractvalue { i32, i32, i32, i32 } %216, 1, !dbg !52
+  %219 = extractvalue { i32, i32, i32, i32 } %216, 2, !dbg !52
+  %220 = extractvalue { i32, i32, i32, i32 } %216, 3, !dbg !52
+  %221 = getelementptr inbounds nuw i8, ptr addrspace(3) %215, i32 512, !dbg !52
+  %222 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) nonnull %221), !dbg !52
+  %223 = extractvalue { i32, i32, i32, i32 } %222, 0, !dbg !52
+  %224 = extractvalue { i32, i32, i32, i32 } %222, 1, !dbg !52
+  %225 = extractvalue { i32, i32, i32, i32 } %222, 2, !dbg !52
+  %226 = extractvalue { i32, i32, i32, i32 } %222, 3, !dbg !52
+  tail call void @llvm.nvvm.barrier.cta.sync.aligned.all(i32 0), !dbg !52
+  tail call void asm sideeffect "st.shared::cta.v4.b32 [ $0 + 0 ], { $1, $2, $3, $4 };", "r,r,r,r,r"(ptr addrspace(3) %190, i32 %165, i32 %166, i32 %167, i32 %168) #6, !dbg !52
+  tail call void asm sideeffect "st.shared::cta.v4.b32 [ $0 + 0 ], { $1, $2, $3, $4 };", "r,r,r,r,r"(ptr addrspace(3) nonnull %191, i32 %170, i32 %171, i32 %172, i32 %173) #6, !dbg !52
+  tail call void asm sideeffect "st.shared::cta.v4.b32 [ $0 + 0 ], { $1, $2, $3, $4 };", "r,r,r,r,r"(ptr addrspace(3) nonnull %192, i32 %175, i32 %176, i32 %177, i32 %178) #6, !dbg !52
+  tail call void asm sideeffect "st.shared::cta.v4.b32 [ $0 + 0 ], { $1, $2, $3, $4 };", "r,r,r,r,r"(ptr addrspace(3) nonnull %193, i32 %180, i32 %181, i32 %182, i32 %183) #6, !dbg !52
+  tail call void @llvm.nvvm.barrier.cta.sync.aligned.all(i32 0), !dbg !52
+  %227 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) %202), !dbg !52
+  %228 = extractvalue { i32, i32, i32, i32 } %227, 0, !dbg !52
+  %229 = extractvalue { i32, i32, i32, i32 } %227, 1, !dbg !52
+  %230 = extractvalue { i32, i32, i32, i32 } %227, 2, !dbg !52
+  %231 = extractvalue { i32, i32, i32, i32 } %227, 3, !dbg !52
+  %232 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) nonnull %208), !dbg !52
+  %233 = extractvalue { i32, i32, i32, i32 } %232, 0, !dbg !52
+  %234 = extractvalue { i32, i32, i32, i32 } %232, 1, !dbg !52
+  %235 = extractvalue { i32, i32, i32, i32 } %232, 2, !dbg !52
+  %236 = extractvalue { i32, i32, i32, i32 } %232, 3, !dbg !52
+  %237 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) %215), !dbg !52
+  %238 = extractvalue { i32, i32, i32, i32 } %237, 0, !dbg !52
+  %239 = extractvalue { i32, i32, i32, i32 } %237, 1, !dbg !52
+  %240 = extractvalue { i32, i32, i32, i32 } %237, 2, !dbg !52
+  %241 = extractvalue { i32, i32, i32, i32 } %237, 3, !dbg !52
+  %242 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) nonnull %221), !dbg !52
+  %243 = extractvalue { i32, i32, i32, i32 } %242, 0, !dbg !52
+  %244 = extractvalue { i32, i32, i32, i32 } %242, 1, !dbg !52
+  %245 = extractvalue { i32, i32, i32, i32 } %242, 2, !dbg !52
+  %246 = extractvalue { i32, i32, i32, i32 } %242, 3, !dbg !52
+  %247 = shl nuw nsw i32 %186, 8, !dbg !44
+  %248 = xor i32 %187, %198, !dbg !44
+  %249 = or disjoint i32 %248, %247, !dbg !44
+  %250 = getelementptr inbounds nuw i8, ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @global_smem, i32 8192), i32 %249, !dbg !44
+  %251 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) %250), !dbg !44
+  %252 = extractvalue { i32, i32, i32, i32 } %251, 0, !dbg !44
+  %253 = extractvalue { i32, i32, i32, i32 } %251, 1, !dbg !44
+  %254 = extractvalue { i32, i32, i32, i32 } %251, 2, !dbg !44
+  %255 = extractvalue { i32, i32, i32, i32 } %251, 3, !dbg !44
+  %256 = getelementptr inbounds nuw i8, ptr addrspace(3) %250, i32 128, !dbg !44
+  %257 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) nonnull %256), !dbg !44
+  %258 = extractvalue { i32, i32, i32, i32 } %257, 0, !dbg !44
+  %259 = extractvalue { i32, i32, i32, i32 } %257, 1, !dbg !44
+  %260 = extractvalue { i32, i32, i32, i32 } %257, 2, !dbg !44
+  %261 = extractvalue { i32, i32, i32, i32 } %257, 3, !dbg !44
+  %262 = xor i32 %249, 64, !dbg !44
+  %263 = getelementptr inbounds nuw i8, ptr addrspace(3) getelementptr (i8, ptr addrspace(3) @global_smem, i32 8192), i32 %262, !dbg !44
+  %264 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) %263), !dbg !44
+  %265 = extractvalue { i32, i32, i32, i32 } %264, 0, !dbg !44
+  %266 = extractvalue { i32, i32, i32, i32 } %264, 1, !dbg !44
+  %267 = extractvalue { i32, i32, i32, i32 } %264, 2, !dbg !44
+  %268 = extractvalue { i32, i32, i32, i32 } %264, 3, !dbg !44
+  %269 = getelementptr inbounds nuw i8, ptr addrspace(3) %263, i32 128, !dbg !44
+  %270 = tail call { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) nonnull %269), !dbg !44
+  %271 = extractvalue { i32, i32, i32, i32 } %270, 0, !dbg !44
+  %272 = extractvalue { i32, i32, i32, i32 } %270, 1, !dbg !44
+  %273 = extractvalue { i32, i32, i32, i32 } %270, 2, !dbg !44
+  %274 = extractvalue { i32, i32, i32, i32 } %270, 3, !dbg !44
+  %275 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, i32 %252, i32 %252, i32 %253, i32 %253, i32 %204, i32 %205) #6, !dbg !53
+  %276 = extractvalue { float, float, float, float } %275, 0, !dbg !53
+  %277 = extractvalue { float, float, float, float } %275, 1, !dbg !53
+  %278 = extractvalue { float, float, float, float } %275, 2, !dbg !53
+  %279 = extractvalue { float, float, float, float } %275, 3, !dbg !53
+  %280 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, float 0.000000e+00, i32 %252, i32 %252, i32 %253, i32 %253, i32 %228, i32 %229) #6, !dbg !53
+  %281 = extractvalue { float, float, float, float } %280, 0, !dbg !53
+  %282 = extractvalue { float, float, float, float } %280, 1, !dbg !53
+  %283 = extractvalue { float, float, float, float } %280, 2, !dbg !53
+  %284 = extractvalue { float, float, float, float } %280, 3, !dbg !53
+  %285 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %276, float %277, float %278, float %279, i32 %254, i32 %254, i32 %255, i32 %255, i32 %206, i32 %207) #6, !dbg !53
+  %286 = extractvalue { float, float, float, float } %285, 0, !dbg !53
+  %287 = extractvalue { float, float, float, float } %285, 1, !dbg !53
+  %288 = extractvalue { float, float, float, float } %285, 2, !dbg !53
+  %289 = extractvalue { float, float, float, float } %285, 3, !dbg !53
+  %290 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %281, float %282, float %283, float %284, i32 %254, i32 %254, i32 %255, i32 %255, i32 %230, i32 %231) #6, !dbg !53
+  %291 = extractvalue { float, float, float, float } %290, 0, !dbg !53
+  %292 = extractvalue { float, float, float, float } %290, 1, !dbg !53
+  %293 = extractvalue { float, float, float, float } %290, 2, !dbg !53
+  %294 = extractvalue { float, float, float, float } %290, 3, !dbg !53
+  %295 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %286, float %287, float %288, float %289, i32 %265, i32 %265, i32 %266, i32 %266, i32 %217, i32 %218) #6, !dbg !53
+  %296 = extractvalue { float, float, float, float } %295, 0, !dbg !53
+  %297 = extractvalue { float, float, float, float } %295, 1, !dbg !53
+  %298 = extractvalue { float, float, float, float } %295, 2, !dbg !53
+  %299 = extractvalue { float, float, float, float } %295, 3, !dbg !53
+  %300 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %291, float %292, float %293, float %294, i32 %265, i32 %265, i32 %266, i32 %266, i32 %238, i32 %239) #6, !dbg !53
+  %301 = extractvalue { float, float, float, float } %300, 0, !dbg !53
+  %302 = extractvalue { float, float, float, float } %300, 1, !dbg !53
+  %303 = extractvalue { float, float, float, float } %300, 2, !dbg !53
+  %304 = extractvalue { float, float, float, float } %300, 3, !dbg !53
+  %305 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %296, float %297, float %298, float %299, i32 %267, i32 %267, i32 %268, i32 %268, i32 %219, i32 %220) #6, !dbg !53
+  %306 = extractvalue { float, float, float, float } %305, 0, !dbg !53
+  %307 = extractvalue { float, float, float, float } %305, 1, !dbg !53
+  %308 = extractvalue { float, float, float, float } %305, 2, !dbg !53
+  %309 = extractvalue { float, float, float, float } %305, 3, !dbg !53
+  %310 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %301, float %302, float %303, float %304, i32 %267, i32 %267, i32 %268, i32 %268, i32 %240, i32 %241) #6, !dbg !53
+  %311 = extractvalue { float, float, float, float } %310, 0, !dbg !53
+  %312 = extractvalue { float, float, float, float } %310, 1, !dbg !53
+  %313 = extractvalue { float, float, float, float } %310, 2, !dbg !53
+  %314 = extractvalue { float, float, float, float } %310, 3, !dbg !53
+  %315 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %306, float %307, float %308, float %309, i32 %258, i32 %258, i32 %259, i32 %259, i32 %210, i32 %211) #6, !dbg !53
+  %316 = extractvalue { float, float, float, float } %315, 0, !dbg !53
+  %317 = extractvalue { float, float, float, float } %315, 1, !dbg !53
+  %318 = extractvalue { float, float, float, float } %315, 2, !dbg !53
+  %319 = extractvalue { float, float, float, float } %315, 3, !dbg !53
+  %320 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %311, float %312, float %313, float %314, i32 %258, i32 %258, i32 %259, i32 %259, i32 %233, i32 %234) #6, !dbg !53
+  %321 = extractvalue { float, float, float, float } %320, 0, !dbg !53
+  %322 = extractvalue { float, float, float, float } %320, 1, !dbg !53
+  %323 = extractvalue { float, float, float, float } %320, 2, !dbg !53
+  %324 = extractvalue { float, float, float, float } %320, 3, !dbg !53
+  %325 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %316, float %317, float %318, float %319, i32 %260, i32 %260, i32 %261, i32 %261, i32 %212, i32 %213) #6, !dbg !53
+  %326 = extractvalue { float, float, float, float } %325, 0, !dbg !53
+  %327 = extractvalue { float, float, float, float } %325, 1, !dbg !53
+  %328 = extractvalue { float, float, float, float } %325, 2, !dbg !53
+  %329 = extractvalue { float, float, float, float } %325, 3, !dbg !53
+  %330 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %321, float %322, float %323, float %324, i32 %260, i32 %260, i32 %261, i32 %261, i32 %235, i32 %236) #6, !dbg !53
+  %331 = extractvalue { float, float, float, float } %330, 0, !dbg !53
+  %332 = extractvalue { float, float, float, float } %330, 1, !dbg !53
+  %333 = extractvalue { float, float, float, float } %330, 2, !dbg !53
+  %334 = extractvalue { float, float, float, float } %330, 3, !dbg !53
+  %335 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %326, float %327, float %328, float %329, i32 %271, i32 %271, i32 %272, i32 %272, i32 %223, i32 %224) #6, !dbg !53
+  %336 = extractvalue { float, float, float, float } %335, 0, !dbg !53
+  %337 = extractvalue { float, float, float, float } %335, 1, !dbg !53
+  %338 = extractvalue { float, float, float, float } %335, 2, !dbg !53
+  %339 = extractvalue { float, float, float, float } %335, 3, !dbg !53
+  %340 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %331, float %332, float %333, float %334, i32 %271, i32 %271, i32 %272, i32 %272, i32 %243, i32 %244) #6, !dbg !53
+  %341 = extractvalue { float, float, float, float } %340, 0, !dbg !53
+  %342 = extractvalue { float, float, float, float } %340, 1, !dbg !53
+  %343 = extractvalue { float, float, float, float } %340, 2, !dbg !53
+  %344 = extractvalue { float, float, float, float } %340, 3, !dbg !53
+  %345 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %336, float %337, float %338, float %339, i32 %273, i32 %273, i32 %274, i32 %274, i32 %225, i32 %226) #6, !dbg !53
+  %346 = extractvalue { float, float, float, float } %345, 0, !dbg !53
+  %347 = extractvalue { float, float, float, float } %345, 1, !dbg !53
+  %348 = tail call { float, float, float, float } asm sideeffect "mma.sync.aligned.m16n8k16.row.col.f32.bf16.bf16.f32 { $0, $1, $2, $3 }, { $8, $9, $10, $11 }, { $12, $13 }, { $4, $5, $6, $7 };", "=f,=f,=f,=f,0,1,2,3,r,r,r,r,r,r"(float %341, float %342, float %343, float %344, i32 %273, i32 %273, i32 %274, i32 %274, i32 %245, i32 %246) #6, !dbg !53
+  %349 = extractvalue { float, float, float, float } %348, 0, !dbg !53
+  %350 = extractvalue { float, float, float, float } %348, 1, !dbg !53
+  %351 = tail call float @llvm.maxnum.f32(float %346, float 0.000000e+00), !dbg !54
+  %352 = tail call float @llvm.maxnum.f32(float %347, float 0.000000e+00), !dbg !54
+  %353 = tail call float @llvm.maxnum.f32(float %349, float 0.000000e+00), !dbg !54
+  %354 = tail call float @llvm.maxnum.f32(float %350, float 0.000000e+00), !dbg !54
+  %355 = fmul float %10, %351, !dbg !54
+  %356 = fmul float %10, %352, !dbg !54
+  %357 = fmul float %10, %353, !dbg !54
+  %358 = fmul float %10, %354, !dbg !54
+  tail call void @llvm.nvvm.barrier.cta.sync.aligned.all(i32 0), !dbg !55
+  %359 = shl nuw nsw i32 %25, 5, !dbg !55
+  %360 = and i32 %359, 96, !dbg !55
+  %361 = shl nuw nsw i32 %195, 4, !dbg !55
+  %362 = lshr exact i32 %195, 3, !dbg !55
+  %363 = shl nuw nsw i32 %25, 1, !dbg !55
+  %364 = and i32 %363, 8, !dbg !55
+  %365 = lshr i32 %25, 1, !dbg !55
+  %366 = and i32 %365, 4, !dbg !55
+  %367 = and i32 %25, 16, !dbg !55
+  %368 = icmp eq i32 %367, 0, !dbg !55
+  %369 = select i1 %368, i32 0, i32 272, !dbg !55
+  %370 = or disjoint i32 %360, %361, !dbg !55
+  %371 = xor i32 %362, %364, !dbg !55
+  %372 = or disjoint i32 %370, %371, !dbg !55
+  %373 = xor i32 %372, %366, !dbg !55
+  %374 = or disjoint i32 %373, %369, !dbg !55
+  %375 = getelementptr inbounds nuw i8, ptr addrspace(3) @global_smem, i32 %374, !dbg !55
+  %376 = bitcast float %355 to <1 x i32>, !dbg !55
+  tail call void asm sideeffect "st.shared::cta.b32 [ $0 + 0 ], $1;", "r,r"(ptr addrspace(3) %375, <1 x i32> %376) #6, !dbg !55
+  %377 = getelementptr inbounds nuw i8, ptr addrspace(3) %375, i32 128, !dbg !55
+  %378 = bitcast float %357 to <1 x i32>, !dbg !55
+  tail call void asm sideeffect "st.shared::cta.b32 [ $0 + 0 ], $1;", "r,r"(ptr addrspace(3) nonnull %377, <1 x i32> %378) #6, !dbg !55
+  %379 = xor i32 %374, 16, !dbg !55
+  %380 = getelementptr inbounds nuw i8, ptr addrspace(3) @global_smem, i32 %379, !dbg !55
+  %381 = bitcast float %356 to <1 x i32>, !dbg !55
+  tail call void asm sideeffect "st.shared::cta.b32 [ $0 + 0 ], $1;", "r,r"(ptr addrspace(3) %380, <1 x i32> %381) #6, !dbg !55
+  %382 = getelementptr inbounds nuw i8, ptr addrspace(3) %380, i32 128, !dbg !55
+  %383 = bitcast float %358 to <1 x i32>, !dbg !55
+  tail call void asm sideeffect "st.shared::cta.b32 [ $0 + 0 ], $1;", "r,r"(ptr addrspace(3) nonnull %382, <1 x i32> %383) #6, !dbg !55
+  tail call void @llvm.nvvm.barrier.cta.sync.aligned.all(i32 0), !dbg !55
+  %384 = shl nuw nsw i32 %197, 6, !dbg !55
+  %385 = lshr exact i32 %197, 1, !dbg !55
+  %386 = shl nuw nsw i32 %25, 2, !dbg !55
+  %387 = and i32 %386, 128, !dbg !55
+  %388 = icmp eq i32 %26, 0, !dbg !55
+  %389 = select i1 %388, i32 0, i32 272, !dbg !55
+  %390 = or disjoint i32 %384, %387, !dbg !55
+  %391 = or disjoint i32 %187, %385, !dbg !55
+  %392 = xor i32 %391, %389, !dbg !55
+  %393 = or disjoint i32 %392, %390, !dbg !55
+  %394 = getelementptr inbounds nuw i8, ptr addrspace(3) @global_smem, i32 %393, !dbg !55
+  %395 = load float, ptr addrspace(3) %394, align 4, !dbg !55
+  %396 = xor i32 %393, 8, !dbg !55
+  %397 = getelementptr inbounds nuw i8, ptr addrspace(3) @global_smem, i32 %396, !dbg !55
+  %398 = load float, ptr addrspace(3) %397, align 4, !dbg !55
+  %399 = xor i32 %393, 4, !dbg !55
+  %400 = getelementptr inbounds nuw i8, ptr addrspace(3) @global_smem, i32 %399, !dbg !55
+  %401 = load float, ptr addrspace(3) %400, align 4, !dbg !55
+  %402 = xor i32 %393, 12, !dbg !55
+  %403 = getelementptr inbounds nuw i8, ptr addrspace(3) @global_smem, i32 %402, !dbg !55
+  %404 = load float, ptr addrspace(3) %403, align 4, !dbg !55
+  %405 = fadd float %395, %398, !dbg !56
+  %406 = fadd float %401, %404, !dbg !56
+  %407 = fadd float %405, %406, !dbg !56
+  %408 = icmp slt i32 %45, %37, !dbg !57
+  %409 = and i1 %31, %46, !dbg !58
+  %410 = sext i32 %15 to i64, !dbg !59
+  %411 = mul nsw i64 %410, %33, !dbg !59
+  %412 = getelementptr [4 x i8], ptr addrspace(1) %5, i64 %411, !dbg !60
+  %413 = zext nneg i32 %45 to i64, !dbg !60
+  %414 = getelementptr [4 x i8], ptr addrspace(1) %412, i64 %413, !dbg !60
+  %415 = bitcast float %407 to i32, !dbg !61
+  %416 = select i1 %408, i32 %415, i32 -8388608, !dbg !62
+  tail call void asm sideeffect "@$2 st.global.b32 [ $1 + 0 ], { $0 };", "r,l,b"(i32 %416, ptr addrspace(1) %414, i1 %409) #6, !dbg !61
+  br label %417, !dbg !33
+
+417:                                              ; preds = %43, %19
+  ret void, !dbg !63
+}
+
+; Function Attrs: mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none)
+declare noundef range(i32 0, 2147483647) i32 @llvm.nvvm.read.ptx.sreg.ctaid.x() #1
+
+; Function Attrs: mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none)
+declare noundef range(i32 0, 65535) i32 @llvm.nvvm.read.ptx.sreg.ctaid.y() #1
+
+; Function Attrs: mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none)
+declare noundef range(i32 0, 1024) i32 @llvm.nvvm.read.ptx.sreg.tid.x() #1
+
+; Function Attrs: convergent nocallback nounwind memory(inaccessiblemem: readwrite)
+declare i32 @llvm.nvvm.shfl.sync.bfly.i32(i32, i32, i32, i32) #2
+
+; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
+declare i32 @llvm.smax.i32(i32, i32) #3
+
+; Function Attrs: convergent nocallback nounwind
+declare void @llvm.nvvm.barrier.cta.sync.aligned.all(i32) #4
+
+; Function Attrs: convergent nocallback nofree nounwind memory(argmem: read)
+declare { i32, i32, i32, i32 } @llvm.nvvm.ldmatrix.sync.aligned.m8n8.x4.b16.p3(ptr addrspace(3) readonly captures(none)) #5
+
+; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
+declare float @llvm.maxnum.f32(float, float) #3
+
+attributes #0 = { nounwind "nvvm.reqntid"="128" }
+attributes #1 = { mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none) }
+attributes #2 = { convergent nocallback nounwind memory(inaccessiblemem: readwrite) }
+attributes #3 = { mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
+attributes #4 = { convergent nocallback nounwind }
+attributes #5 = { convergent nocallback nofree nounwind memory(argmem: read) }
+attributes #6 = { nounwind }
+
+!llvm.dbg.cu = !{!0}
+!llvm.module.flags = !{!2, !3}
+
+!0 = distinct !DICompileUnit(language: DW_LANG_C, file: !1, producer: "triton", isOptimized: true, runtimeVersion: 0, emissionKind: LineTablesOnly)
+!1 = !DIFile(filename: "_kernels.py", directory: "/llm/sessions-cache/crit/kernels/sparse-indexer-4ea98c2a116cbf57/sparse_indexer_4ea98c2a116cbf57")
+!2 = !{i32 2, !"Debug Info Version", i32 3}
+!3 = !{i32 4, !"nvvm-reflect-ftz", i32 1}
+!4 = distinct !DISubprogram(name: "score_kernel", linkageName: "score_kernel", scope: !1, file: !1, line: 50, type: !5, scopeLine: 50, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+!5 = !DISubroutineType(cc: DW_CC_normal, types: !6)
+!6 = !{null, !7, !7, !9, !9, !9, !11, !13, !10, !10, !10, !12, !10, !10, !10, !10, !10, !10, !7, !7}
+!7 = !DIDerivedType(tag: DW_TAG_pointer_type, name: "pointer", baseType: !8, size: 64, dwarfAddressSpace: 1)
+!8 = !DIBasicType(name: "unknown_type", encoding: DW_ATE_signed)
+!9 = !DIDerivedType(tag: DW_TAG_pointer_type, name: "pointer", baseType: !10, size: 64, dwarfAddressSpace: 1)
+!10 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+!11 = !DIDerivedType(tag: DW_TAG_pointer_type, name: "pointer", baseType: !12, size: 64, dwarfAddressSpace: 1)
+!12 = !DIBasicType(name: "float", size: 32, encoding: DW_ATE_float)
+!13 = !DIDerivedType(tag: DW_TAG_pointer_type, name: "pointer", baseType: !14, size: 64, dwarfAddressSpace: 1)
+!14 = !DIBasicType(name: "int", size: 64, encoding: DW_ATE_signed)
+!15 = !DILocation(line: 41, column: 9, scope: !16, inlinedAt: !17)
+!16 = distinct !DILexicalBlockFile(scope: !4, file: !1, discriminator: 0)
+!17 = !DILocation(line: 54, column: 5, scope: !16)
+!18 = !DILocation(line: 42, column: 9, scope: !16, inlinedAt: !17)
+!19 = !DILocation(line: 55, column: 10, scope: !4)
+!20 = !DILocation(line: 56, column: 10, scope: !4)
+!21 = !DILocation(line: 57, column: 10, scope: !4)
+!22 = !DILocation(line: 57, column: 20, scope: !4)
+!23 = !DILocation(line: 58, column: 10, scope: !4)
+!24 = !DILocation(line: 59, column: 20, scope: !4)
+!25 = !DILocation(line: 59, column: 12, scope: !4)
+!26 = !DILocation(line: 60, column: 9, scope: !4)
+!27 = !DILocation(line: 191, column: 16, scope: !28, inlinedAt: !30)
+!28 = distinct !DILexicalBlockFile(scope: !4, file: !29, discriminator: 0)
+!29 = !DIFile(filename: "standard.py", directory: "/llm/engines/crit/crit-venv/lib/python3.12/site-packages/triton/language")
+!30 = !DILocation(line: 62, column: 18, scope: !16)
+!31 = !DILocation(line: 170, column: 12, scope: !28, inlinedAt: !27)
+!32 = !DILocation(line: 62, column: 8, scope: !4)
+!33 = !DILocation(line: 62, column: 5, scope: !4)
+!34 = !DILocation(line: 60, column: 19, scope: !4)
+!35 = !DILocation(line: 61, column: 10, scope: !4)
+!36 = !DILocation(line: 63, column: 16, scope: !4)
+!37 = !DILocation(line: 64, column: 15, scope: !4)
+!38 = !DILocation(line: 65, column: 16, scope: !4)
+!39 = !DILocation(line: 66, column: 16, scope: !4)
+!40 = !DILocation(line: 68, column: 29, scope: !4)
+!41 = !DILocation(line: 68, column: 21, scope: !4)
+!42 = !DILocation(line: 68, column: 69, scope: !4)
+!43 = !DILocation(line: 68, column: 97, scope: !4)
+!44 = !DILocation(line: 68, column: 13, scope: !4)
+!45 = !DILocation(line: 71, column: 38, scope: !4)
+!46 = !DILocation(line: 71, column: 37, scope: !4)
+!47 = !DILocation(line: 71, column: 26, scope: !4)
+!48 = !DILocation(line: 71, column: 18, scope: !4)
+!49 = !DILocation(line: 74, column: 30, scope: !4)
+!50 = !DILocation(line: 74, column: 22, scope: !4)
+!51 = !DILocation(line: 74, column: 14, scope: !4)
+!52 = !DILocation(line: 82, column: 23, scope: !4)
+!53 = !DILocation(line: 82, column: 13, scope: !4)
+!54 = !DILocation(line: 89, column: 13, scope: !4)
+!55 = !DILocation(line: 95, column: 36, scope: !4)
+!56 = !DILocation(line: 96, column: 20, scope: !4)
+!57 = !DILocation(line: 98, column: 26, scope: !4)
+!58 = !DILocation(line: 99, column: 91, scope: !4)
+!59 = !DILocation(line: 99, column: 28, scope: !4)
+!60 = !DILocation(line: 99, column: 18, scope: !4)
+!61 = !DILocation(line: 99, column: 9, scope: !4)
+!62 = !DILocation(line: 98, column: 17, scope: !4)
+!63 = !DILocation(line: 50, column: 1, scope: !4)

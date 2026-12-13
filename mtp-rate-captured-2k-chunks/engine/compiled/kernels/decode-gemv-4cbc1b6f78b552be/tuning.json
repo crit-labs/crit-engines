@@ -1,0 +1,58 @@
+{
+ "kernel": "decode-gemv",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "decode-nvfp4": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "gemv-cuda": {
+   "configs": [
+    {
+     "PREF": 0,
+     "ROWS": 0,
+     "STREAM": 0,
+     "WARPS": 4,
+     "WPR": 1
+    }
+   ],
+   "table": []
+  },
+  "gemv-triton": {
+   "configs": [
+    {
+     "BK": 0,
+     "BN": 0,
+     "MUL": 0,
+     "SPLIT": 0,
+     "STAGES": 0,
+     "WARPS": 0
+    }
+   ],
+   "table": []
+  },
+  "rows-fp8-block": {
+   "configs": [
+    {
+     "AHEAD": 2,
+     "STREAM": 0,
+     "WARPS": 16
+    }
+   ],
+   "table": []
+  },
+  "rows-int-block": {
+   "configs": [
+    {
+     "ROWS": 1,
+     "STREAM": 0,
+     "THREADS": 256,
+     "UNROLL": 1
+    }
+   ],
+   "table": []
+  }
+ }
+}

@@ -1,0 +1,28 @@
+{
+ "kernel": "sparse-indexer",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "scores": {
+   "configs": [
+    {
+     "BN": 64,
+     "STAGES": 2,
+     "TM": 2,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "topk": {
+   "configs": [
+    {
+     "BLOCK": 2048,
+     "CUDA": 1,
+     "SLICE": 0,
+     "WARPS": 8
+    }
+   ],
+   "table": []
+  }
+ }
+}

@@ -1,0 +1,15 @@
+{
+ "kernel": "topk-routing",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "warp-rows": {
+   "configs": [
+    {
+     "ROWS": 1,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  }
+ }
+}

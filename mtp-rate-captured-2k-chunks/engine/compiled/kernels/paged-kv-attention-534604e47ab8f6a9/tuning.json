@@ -1,0 +1,152 @@
+{
+ "kernel": "paged-kv-attention",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "cuda-fused": {
+   "configs": [
+    {
+     "CONVERT": 0,
+     "SERIAL": 0,
+     "STAGES": 0,
+     "VSPLIT": 0,
+     "VWARPS": 0,
+     "WARPS": 0
+    }
+   ],
+   "table": []
+  },
+  "cuda-prefill": {
+   "configs": [
+    {
+     "BLOCK_N": 0,
+     "SPLITS": 0,
+     "STAGES": 0,
+     "WARPS": 0
+    }
+   ],
+   "table": []
+  },
+  "cuda-window": {
+   "configs": [
+    {
+     "BLOCK_N": 0,
+     "CHUNK": 0,
+     "CONVERT": 0,
+     "RAMP": 1,
+     "STAGES": 0,
+     "VWARPS": 0,
+     "WARPS": 0
+    }
+   ],
+   "table": []
+  },
+  "flash-fused": {
+   "configs": [
+    {
+     "STAGES": 0,
+     "VSPLIT": 0
+    }
+   ],
+   "table": []
+  },
+  "flash-prefill": {
+   "configs": [
+    {
+     "BLOCK_M": 0,
+     "BLOCK_N": 0,
+     "SPLITS": 0,
+     "STAGES": 0,
+     "WARPS": 0
+    }
+   ],
+   "table": []
+  },
+  "flash-window": {
+   "configs": [
+    {
+     "BLOCK_N": 0,
+     "CHUNK": 0,
+     "ROWS": 0,
+     "STAGES": 0,
+     "WARPS": 0
+    }
+   ],
+   "table": []
+  },
+  "fused": {
+   "configs": [
+    {
+     "STAGES": 3,
+     "VSPLIT": 0,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "low-prefill": {
+   "configs": [
+    {
+     "BLOCK_M": 64,
+     "STAGES": 0,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "merge": {
+   "configs": [
+    {
+     "CHUNK": 16,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "prefill": {
+   "configs": [
+    {
+     "BLOCK_M": 64,
+     "BLOCK_N": 0,
+     "STAGES": 0,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "sparse": {
+   "configs": [
+    {
+     "STAGES": 3,
+     "WARPS": 2
+    }
+   ],
+   "table": []
+  },
+  "split": {
+   "configs": [
+    {
+     "PARTS": 0,
+     "PIECE": 0
+    }
+   ],
+   "table": []
+  },
+  "window": {
+   "configs": [
+    {
+     "STAGES": 0,
+     "WARPS": 0
+    }
+   ],
+   "table": []
+  },
+  "write": {
+   "configs": [
+    {
+     "WARPS": 0
+    }
+   ],
+   "table": []
+  }
+ }
+}

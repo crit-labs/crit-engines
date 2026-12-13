@@ -1,0 +1,130 @@
+; ModuleID = 'LLVMDialectModule'
+source_filename = "LLVMDialectModule"
+target datalayout = "e-p3:32:32-p4:32:32-p5:32:32-p6:32:32-p7:32:32-i64:64-i128:128-i256:256-v16:16-v32:32-n16:32:64"
+
+; Function Attrs: nounwind
+define ptx_kernel void @block_plan_kernel(ptr addrspace(1) %0, ptr addrspace(1) %1, ptr addrspace(1) %2, ptr addrspace(1) %3, ptr addrspace(1) %4, ptr addrspace(1) %5, i32 %6, i32 %7, ptr addrspace(1) readnone captures(none) %8, ptr addrspace(1) readnone captures(none) %9) local_unnamed_addr #0 !dbg !4 {
+  %11 = tail call i32 asm sideeffect "griddepcontrol.wait; // dummy $0", "=r"() #3, !dbg !13
+  %12 = tail call i32 asm sideeffect "griddepcontrol.launch_dependents; // dummy $0", "=r"() #3, !dbg !16
+  %13 = tail call i32 @llvm.nvvm.read.ptx.sreg.ctaid.x(), !dbg !17
+  %14 = shl i32 %13, 2, !dbg !17
+  %15 = tail call i32 @llvm.nvvm.read.ptx.sreg.tid.x(), !dbg !18
+  %16 = lshr i32 %15, 2, !dbg !18
+  %17 = and i32 %16, 3, !dbg !18
+  %18 = and i32 %15, 3, !dbg !18
+  %19 = or disjoint i32 %17, %14, !dbg !17
+  %20 = or disjoint i32 %14, %18, !dbg !17
+  %21 = icmp slt i32 %19, %6, !dbg !19
+  %22 = icmp slt i32 %20, %6, !dbg !19
+  %23 = sext i32 %19 to i64, !dbg !20
+  %24 = getelementptr [8 x i8], ptr addrspace(1) %0, i64 %23, !dbg !20
+  %25 = sext i32 %20 to i64, !dbg !20
+  %26 = getelementptr [8 x i8], ptr addrspace(1) %0, i64 %25, !dbg !20
+  %27 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %24, i1 %21) #3, !dbg !21
+  %28 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %26, i1 %22) #3, !dbg !21
+  %29 = getelementptr [8 x i8], ptr addrspace(1) %1, i64 %25, !dbg !22
+  %30 = tail call i64 asm sideeffect "mov.u64 $0, 0x0;\0A\09@$2 ld.global.b64 { $0 }, [ $1 + 0 ];", "=l,l,b"(ptr addrspace(1) %29, i1 %22) #3, !dbg !23
+  %31 = add i64 %28, 1, !dbg !24
+  %32 = sext i32 %7 to i64, !dbg !25
+  %33 = srem i64 %31, %32, !dbg !25
+  %34 = icmp slt i64 %33, 0, !dbg !26
+  %35 = select i1 %34, i64 %32, i64 0, !dbg !27
+  %36 = add nsw i64 %35, %33, !dbg !27
+  %37 = getelementptr [4 x i8], ptr addrspace(1) %5, i64 %25, !dbg !28
+  %38 = sub i64 %31, %36, !dbg !29
+  %39 = sdiv i64 %38, %32, !dbg !30
+  %40 = trunc i64 %39 to i32, !dbg !31
+  %41 = and i32 %15, 28, !dbg !32
+  %42 = icmp eq i32 %41, 0, !dbg !32
+  %43 = and i1 %42, %22, !dbg !32
+  tail call void asm sideeffect "@$2 st.global.b32 [ $1 + 0 ], { $0 };", "r,l,b"(i32 %40, ptr addrspace(1) %37, i1 %43) #3, !dbg !32
+  %44 = getelementptr [8 x i8], ptr addrspace(1) %4, i64 %25, !dbg !33
+  %45 = icmp eq i64 %36, 0, !dbg !34
+  %46 = select i1 %45, i64 %30, i64 -1, !dbg !35
+  tail call void asm sideeffect "@$2 st.global.b64 [ $1 + 0 ], { $0 };", "l,l,b"(i64 %46, ptr addrspace(1) %44, i1 %43) #3, !dbg !36
+  %47 = add i32 %7, -1, !dbg !37
+  %48 = sext i32 %47 to i64, !dbg !38
+  %49 = sub i64 %28, %48, !dbg !38
+  %50 = getelementptr [8 x i8], ptr addrspace(1) %3, i64 %25, !dbg !39
+  %51 = tail call i64 @llvm.smax.i64(i64 %49, i64 0), !dbg !40
+  tail call void asm sideeffect "@$2 st.global.b64 [ $1 + 0 ], { $0 };", "l,l,b"(i64 %51, ptr addrspace(1) %50, i1 %43) #3, !dbg !41
+  %52 = icmp slt i32 %18, %47, !dbg !42
+  %53 = mul nsw i64 %48, %23, !dbg !43
+  %54 = getelementptr [8 x i8], ptr addrspace(1) %2, i64 %53, !dbg !44
+  %55 = zext nneg i32 %18 to i64, !dbg !44
+  %56 = getelementptr [8 x i8], ptr addrspace(1) %54, i64 %55, !dbg !44
+  %57 = sub nsw i64 %55, %48, !dbg !38
+  %58 = add i64 %57, %27, !dbg !45
+  %59 = and i32 %15, 16, !dbg !46
+  %60 = icmp eq i32 %59, 0, !dbg !46
+  %61 = and i1 %60, %52, !dbg !46
+  %62 = and i1 %21, %61, !dbg !46
+  tail call void asm sideeffect "@$2 st.global.b64 [ $1 + 0 ], { $0 };", "l,l,b"(i64 %58, ptr addrspace(1) %56, i1 %62) #3, !dbg !46
+  ret void, !dbg !47
+}
+
+; Function Attrs: mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none)
+declare noundef range(i32 0, 2147483647) i32 @llvm.nvvm.read.ptx.sreg.ctaid.x() #1
+
+; Function Attrs: mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none)
+declare noundef range(i32 0, 1024) i32 @llvm.nvvm.read.ptx.sreg.tid.x() #1
+
+; Function Attrs: mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none)
+declare i64 @llvm.smax.i64(i64, i64) #2
+
+attributes #0 = { nounwind "nvvm.reqntid"="32" }
+attributes #1 = { mustprogress nocallback nofree nosync nounwind speculatable willreturn memory(none) }
+attributes #2 = { mustprogress nocallback nocreateundeforpoison nofree nosync nounwind speculatable willreturn memory(none) }
+attributes #3 = { nounwind }
+
+!llvm.dbg.cu = !{!0}
+!llvm.module.flags = !{!2, !3}
+
+!0 = distinct !DICompileUnit(language: DW_LANG_C, file: !1, producer: "triton", isOptimized: true, runtimeVersion: 0, emissionKind: LineTablesOnly)
+!1 = !DIFile(filename: "_kernels.py", directory: "/llm/sessions-cache/crit/kernels/sparse-indexer-5daa70a7f8ed9c56/sparse_indexer_5daa70a7f8ed9c56")
+!2 = !{i32 2, !"Debug Info Version", i32 3}
+!3 = !{i32 4, !"nvvm-reflect-ftz", i32 1}
+!4 = distinct !DISubprogram(name: "block_plan_kernel", linkageName: "block_plan_kernel", scope: !1, file: !1, line: 213, type: !5, scopeLine: 213, spFlags: DISPFlagDefinition | DISPFlagOptimized, unit: !0)
+!5 = !DISubroutineType(cc: DW_CC_normal, types: !6)
+!6 = !{null, !7, !7, !7, !7, !7, !9, !10, !10, !11, !11}
+!7 = !DIDerivedType(tag: DW_TAG_pointer_type, name: "pointer", baseType: !8, size: 64, dwarfAddressSpace: 1)
+!8 = !DIBasicType(name: "int", size: 64, encoding: DW_ATE_signed)
+!9 = !DIDerivedType(tag: DW_TAG_pointer_type, name: "pointer", baseType: !10, size: 64, dwarfAddressSpace: 1)
+!10 = !DIBasicType(name: "int", size: 32, encoding: DW_ATE_signed)
+!11 = !DIDerivedType(tag: DW_TAG_pointer_type, name: "pointer", baseType: !12, size: 64, dwarfAddressSpace: 1)
+!12 = !DIBasicType(name: "unknown_type", encoding: DW_ATE_signed)
+!13 = !DILocation(line: 41, column: 9, scope: !14, inlinedAt: !15)
+!14 = distinct !DILexicalBlockFile(scope: !4, file: !1, discriminator: 0)
+!15 = !DILocation(line: 215, column: 5, scope: !14)
+!16 = !DILocation(line: 42, column: 9, scope: !14, inlinedAt: !15)
+!17 = !DILocation(line: 216, column: 9, scope: !4)
+!18 = !DILocation(line: 216, column: 33, scope: !4)
+!19 = !DILocation(line: 217, column: 12, scope: !4)
+!20 = !DILocation(line: 218, column: 17, scope: !4)
+!21 = !DILocation(line: 218, column: 9, scope: !4)
+!22 = !DILocation(line: 219, column: 20, scope: !4)
+!23 = !DILocation(line: 219, column: 12, scope: !4)
+!24 = !DILocation(line: 220, column: 13, scope: !4)
+!25 = !DILocation(line: 221, column: 12, scope: !4)
+!26 = !DILocation(line: 222, column: 21, scope: !4)
+!27 = !DILocation(line: 222, column: 12, scope: !4)
+!28 = !DILocation(line: 223, column: 14, scope: !4)
+!29 = !DILocation(line: 223, column: 29, scope: !4)
+!30 = !DILocation(line: 223, column: 28, scope: !4)
+!31 = !DILocation(line: 223, column: 27, scope: !4)
+!32 = !DILocation(line: 223, column: 5, scope: !4)
+!33 = !DILocation(line: 224, column: 14, scope: !4)
+!34 = !DILocation(line: 224, column: 39, scope: !4)
+!35 = !DILocation(line: 224, column: 30, scope: !4)
+!36 = !DILocation(line: 224, column: 5, scope: !4)
+!37 = !DILocation(line: 225, column: 18, scope: !4)
+!38 = !DILocation(line: 225, column: 13, scope: !4)
+!39 = !DILocation(line: 226, column: 14, scope: !4)
+!40 = !DILocation(line: 226, column: 29, scope: !4)
+!41 = !DILocation(line: 226, column: 5, scope: !4)
+!42 = !DILocation(line: 229, column: 36, scope: !4)
+!43 = !DILocation(line: 228, column: 28, scope: !4)
+!44 = !DILocation(line: 228, column: 14, scope: !4)
+!45 = !DILocation(line: 228, column: 80, scope: !4)
+!46 = !DILocation(line: 228, column: 5, scope: !4)
+!47 = !DILocation(line: 213, column: 1, scope: !4)

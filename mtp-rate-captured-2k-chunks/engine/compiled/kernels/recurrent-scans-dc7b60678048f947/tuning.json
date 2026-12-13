@@ -1,0 +1,114 @@
+{
+ "kernel": "recurrent-scans",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "causal-conv": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "conv-segments": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "conv-segments-rows": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "delta-chunk-rows": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "delta-columns": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "delta-prefill-64": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "delta-prefill-rb": {
+   "configs": [
+    {
+     "COLS": 64,
+     "MINB": 0,
+     "THREADS": 512
+    }
+   ],
+   "table": []
+  },
+  "delta-prefill-tc": {
+   "configs": [
+    {
+     "OVERLAP": 0,
+     "STAGES": 2,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "pool-conv": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "pool-conv-prompt": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "pool-delta": {
+   "configs": [
+    {
+     "LANE_COLS": 4,
+     "MINB": 0,
+     "PREFETCH": 1,
+     "SLOTS": 1
+    }
+   ],
+   "table": []
+  },
+  "pool-delta-pipe": {
+   "configs": [
+    {
+     "ITEMS": 1,
+     "LANE_COLS": 8,
+     "MINB": 0,
+     "STAGES": 1
+    }
+   ],
+   "table": []
+  },
+  "pool-replay": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "ssd-columns": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "ssd-prefill": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  }
+ }
+}

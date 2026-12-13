@@ -1,0 +1,137 @@
+{
+ "kernel": "grouped-experts",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "declared": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "decode": {
+   "configs": [
+    {
+     "DEPTH": 0,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "fp4-decode": {
+   "configs": [
+    {
+     "DEPTH": 3,
+     "FETCH": 0,
+     "TILES": 1,
+     "WARPS": 4
+    },
+    {
+     "DEPTH": 3,
+     "FETCH": 1,
+     "TILES": 1,
+     "WARPS": 4
+    }
+   ],
+   "table": [
+    {
+     "config": 1,
+     "key": null,
+     "rows": [
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  "fp4-prompt": {
+   "configs": [
+    {
+     "CHUNK": 256,
+     "DEPTH": 2,
+     "TILES": 2,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "fp4-tile": {
+   "configs": [
+    {
+     "PRODUCER": 0,
+     "STAGES": 3,
+     "TILES": 0,
+     "WM": 4,
+     "WN": 2
+    }
+   ],
+   "table": []
+  },
+  "fp8-decode": {
+   "configs": [
+    {
+     "DEPTH": 4,
+     "FETCH": 0,
+     "TILES": 1,
+     "WARPS": 4
+    },
+    {
+     "DEPTH": 4,
+     "FETCH": 1,
+     "TILES": 1,
+     "WARPS": 4
+    }
+   ],
+   "table": [
+    {
+     "config": 1,
+     "key": null,
+     "rows": [
+      1,
+      1
+     ]
+    }
+   ]
+  },
+  "fp8-prompt": {
+   "configs": [
+    {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 4,
+     "WARPS": 8
+    }
+   ],
+   "table": []
+  },
+  "plan-combine": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "prompt": {
+   "configs": [
+    {
+     "CHUNK": 256,
+     "DEPTH": 0,
+     "TILES": 2,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "prompt-wide": {
+   "configs": [
+    {
+     "CHUNK": 128,
+     "DEPTH": 0,
+     "TILES": 1,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  }
+ }
+}

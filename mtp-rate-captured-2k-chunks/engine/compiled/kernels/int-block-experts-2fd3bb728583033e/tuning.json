@@ -1,0 +1,63 @@
+{
+ "kernel": "int-block-experts",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "declared-quantizers": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "gemm": {
+   "configs": [
+    {
+     "TILES": 4,
+     "TOKZ": 1,
+     "WARPS": 8
+    }
+   ],
+   "table": []
+  },
+  "gemm-native": {
+   "configs": [
+    {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "SPLIT": 0,
+     "STAGES": 4,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    }
+   ],
+   "table": []
+  },
+  "gemm-staged": {
+   "configs": [
+    {
+     "BM": 128,
+     "BN": 64,
+     "GROUP": 2,
+     "RUN": 1,
+     "STAGES": 4,
+     "WM": 4,
+     "WN": 2
+    }
+   ],
+   "table": []
+  },
+  "rows": {
+   "configs": [
+    {
+     "ROWS": 1,
+     "STREAM": 0,
+     "THREADS": 256,
+     "UNROLL": 1
+    }
+   ],
+   "table": []
+  }
+ }
+}

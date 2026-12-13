@@ -1,0 +1,26 @@
+{
+ "kernel": "token-sampling",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "fast-law": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "full-law": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  },
+  "spread-law": {
+   "configs": [
+    {
+     "PARTS": 32
+    }
+   ],
+   "table": []
+  }
+ }
+}

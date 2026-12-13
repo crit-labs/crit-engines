@@ -1,0 +1,124 @@
+{
+ "kernel": "fused-norms",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "act-mul": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "PDL": 0,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 512,
+     "PDL": 1,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 1024,
+     "PDL": 1,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 1024,
+     "PDL": 3,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 2048,
+     "PDL": 2,
+     "WARPS": 8
+    }
+   ],
+   "table": [
+    {
+     "config": 1,
+     "key": null,
+     "rows": [
+      1,
+      8
+     ]
+    },
+    {
+     "config": 2,
+     "key": null,
+     "rows": [
+      9,
+      32
+     ]
+    },
+    {
+     "config": 3,
+     "key": null,
+     "rows": [
+      33,
+      96
+     ]
+    },
+    {
+     "config": 4,
+     "key": null,
+     "rows": [
+      97,
+      1048576
+     ]
+    }
+   ]
+  },
+  "long-rows": {
+   "configs": [
+    {
+     "CHUNK": 0,
+     "PDL": 3,
+     "WARPS": 0
+    }
+   ],
+   "table": []
+  },
+  "rope": {
+   "configs": [
+    {
+     "ELEMENTS": 4096,
+     "SPAN": 512
+    }
+   ],
+   "table": []
+  },
+  "rows": {
+   "configs": [
+    {
+     "ELEMENTS": 4096,
+     "SPAN": 512
+    }
+   ],
+   "table": []
+  },
+  "softplus-decay": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "stream-add": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "stream-sum": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  }
+ }
+}

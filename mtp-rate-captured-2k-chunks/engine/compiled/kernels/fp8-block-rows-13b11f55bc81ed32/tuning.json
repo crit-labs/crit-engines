@@ -1,0 +1,139 @@
+{
+ "kernel": "fp8-block-rows",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "gemm": {
+   "configs": [
+    {
+     "TILES": 4,
+     "UNROLL": 0,
+     "WARPS": 8
+    }
+   ],
+   "table": []
+  },
+  "gemm-native": {
+   "configs": [
+    {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    }
+   ],
+   "table": []
+  },
+  "gemm-native-blocks": {
+   "configs": [
+    {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 2,
+     "WN": 4
+    }
+   ],
+   "table": [
+    {
+     "config": 1,
+     "key": null,
+     "rows": [
+      1,
+      512
+     ]
+    }
+   ]
+  },
+  "gemm-native-channel": {
+   "configs": [
+    {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    }
+   ],
+   "table": []
+  },
+  "gemm-staged": {
+   "configs": [
+    {
+     "BM": 64,
+     "BN": 128,
+     "GROUP": 2,
+     "RUN": 1,
+     "STAGES": 4,
+     "WM": 2,
+     "WN": 4
+    },
+    {
+     "BM": 128,
+     "BN": 32,
+     "GROUP": 2,
+     "RUN": 1,
+     "STAGES": 4,
+     "WM": 4,
+     "WN": 1
+    },
+    {
+     "BM": 64,
+     "BN": 64,
+     "GROUP": 2,
+     "RUN": 1,
+     "STAGES": 4,
+     "WM": 2,
+     "WN": 2
+    }
+   ],
+   "table": [
+    {
+     "config": 1,
+     "key": null,
+     "rows": [
+      1,
+      48
+     ]
+    },
+    {
+     "config": 2,
+     "key": null,
+     "rows": [
+      49,
+      96
+     ]
+    }
+   ]
+  },
+  "rows": {
+   "configs": [
+    {
+     "AHEAD": 2,
+     "STREAM": 0,
+     "WARPS": 16
+    }
+   ],
+   "table": []
+  }
+ }
+}

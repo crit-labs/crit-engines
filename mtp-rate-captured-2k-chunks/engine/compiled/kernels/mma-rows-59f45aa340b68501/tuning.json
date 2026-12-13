@@ -1,0 +1,56 @@
+{
+ "kernel": "mma-rows",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "decode-tile": {
+   "configs": [
+    {
+     "GROUPS": 1,
+     "SPF": 0,
+     "SW": 0,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "fp4-prompt-tile": {
+   "configs": [
+    {
+     "PK": 0,
+     "PR": 1,
+     "PT": 128,
+     "PW": 8
+    }
+   ],
+   "table": []
+  },
+  "fp4-tile": {
+   "configs": [
+    {
+     "HOIST": 2,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "prompt-tile": {
+   "configs": [
+    {
+     "PF": 1,
+     "PK": 0,
+     "PR": 0,
+     "PS": 3,
+     "PT": 64,
+     "PW": 8
+    }
+   ],
+   "table": []
+  },
+  "quantizers": {
+   "configs": [
+    {}
+   ],
+   "table": []
+  }
+ }
+}

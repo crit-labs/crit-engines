@@ -1,0 +1,25 @@
+{
+ "capability": "12.0",
+ "device": "NVIDIA GeForce RTX 5090",
+ "platform": "Linux",
+ "python": "3.12.3",
+ "torch": "2.14.1+cu130",
+ "cuda": "13.0",
+ "triton": "3.8.0",
+ "kernels": [
+  "decode-gemv-4cbc1b6f78b552be",
+  "fixed-tile-gemm-d3c3c705f20e84e4",
+  "fp8-block-rows-13b11f55bc81ed32",
+  "fused-norms-1bc09b58e49dc04a",
+  "grouped-experts-dc6b77c3eaa5d552",
+  "int-block-experts-2fd3bb728583033e",
+  "mma-rows-59f45aa340b68501",
+  "paged-kv-attention-534604e47ab8f6a9",
+  "recurrent-scans-dc7b60678048f947",
+  "row-ops-b901f6e643a4babb",
+  "sparse-indexer-c1e4f8c9fd12635b",
+  "token-sampling-995b34f1dc7f8d41",
+  "topk-routing-524c6c67e6106331"
+ ],
+ "triton_entries": 112
+}

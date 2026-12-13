@@ -1,0 +1,113 @@
+{
+ "kernel": "row-ops",
+ "schema": "crit-kernel-tuning-v1",
+ "structures": {
+  "dynamic-conv": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "gated-join": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "head-clip": {
+   "configs": [
+    {
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "low-rank-gates": {
+   "configs": [
+    {
+     "BH": 64,
+     "BK": 256,
+     "BR": 8,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "ngram-hash": {
+   "configs": [
+    {
+     "WARPS": 1
+    }
+   ],
+   "table": []
+  },
+  "pair-norm": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "root-gate": {
+   "configs": [
+    {
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "scaled-add": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "sink-gate": {
+   "configs": [
+    {
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "small-product": {
+   "configs": [
+    {
+     "BLOCK": 256,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "span-attention": {
+   "configs": [
+    {
+     "BN": 64,
+     "CHUNK": 512,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "summary-mix": {
+   "configs": [
+    {
+     "CHUNK": 256,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  }
+ }
+}
