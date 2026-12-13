@@ -26,3 +26,7 @@ __pycache__/
 *.gguf
 *.bin
 *.log
+
+# Except an engine's compiled kernels for its GPU (crit plugins compile): the binaries its first start copies
+# into the machine's caches instead of compiling them.
+!/*/engine/compiled/**
