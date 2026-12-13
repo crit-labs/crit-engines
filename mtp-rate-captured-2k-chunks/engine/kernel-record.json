@@ -1,5 +1,16 @@
 {
  "capability": "12.0",
+ "formats": {
+  "decode-gemv": [],
+  "grouped-experts": [
+   "nvfp4"
+  ],
+  "mma-rows": [
+   "bf16",
+   "fp8",
+   "nvfp4"
+  ]
+ },
  "matrices": [
   {
    "K": 2048,
