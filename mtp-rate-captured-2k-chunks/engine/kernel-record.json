@@ -92,6 +92,21 @@
    "format": "nvfp4"
   }
  ],
+ "order": [
+  "paged-kv-attention",
+  "grouped-experts",
+  "fused-norms",
+  "topk-routing",
+  "decode-gemv",
+  "fixed-tile-gemm",
+  "mma-rows",
+  "fp8-block-rows",
+  "int-block-experts",
+  "row-ops",
+  "sparse-indexer",
+  "recurrent-scans",
+  "token-sampling"
+ ],
  "variants": {
   "fixed-tile-gemm": [
    {
