@@ -40,7 +40,7 @@ KNOWN = tuple(f for f in bundles.FORMATS if f != "int4_zp") + ("int4_zp:<group>"
 # (code/bundles.py) and the methods that load, pack, stack and write a layer's bundles. The rest of the plugin (its
 # kernels, its forward calls) does not change a store's bytes, so a change there reopens the stores as they are.
 STORE_FORMAT = 2
-STORE_METHODS = ("pack", "_refuse", "_declare", "load", "_own", "keep", "_write", "_restored")
+STORE_METHODS = ("pack", "_refuse", "_declare", "load", "load_layer", "_own", "keep", "_restored")
 _STORE_CODE = []
 
 
@@ -58,6 +58,39 @@ def _store_code():
                                        "bundles": (HERE / "code" / "bundles.py").read_text(encoding="utf-8")},
                                       sort_keys=True).encode("utf-8"))
     return _STORE_CODE[0]
+
+
+class _Written:
+    """crit_plugins.disk_cache.Writes where the crit this package runs on has none (crit 0.29.0): each file written
+    as it is put, on the loading thread."""
+
+    def put(self, path, write, done=None, failed=None):
+        from crit_plugins import disk_cache
+        temporary = Path(path).with_suffix(".tmp")
+        try:
+            write(temporary)
+            temporary.replace(path)
+        except Exception as error:  # noqa: BLE001 - as Writes: the file is not kept, its owner hears why
+            temporary.unlink(missing_ok=True)
+            disk_cache.forget(path)
+            if failed is not None:
+                failed(error)
+        finally:
+            if done is not None:
+                done()
+
+    def wait(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def _writer(name, queued):
+    """disk_cache.Writes(name, queued), or _Written on a crit without it."""
+    from crit_plugins import disk_cache
+    found = getattr(disk_cache, "Writes", None)
+    return found(name, queued) if found is not None else _Written()
 
 
 def check_routes(x, ids, weights):
@@ -82,6 +115,7 @@ def capturing():
 
 class GroupedExperts:
     packs_on_host = True   # load() packs host tensors on the host; _own sends a layer's store to the device whole
+    _writes = None         # keep()'s writes (disk_cache.Writes), from the first store kept
 
     def __init__(self, context, options, parts):
         self.source = parts.get("expert_source")
@@ -578,51 +612,30 @@ class GroupedExperts:
             return False
         described = json.dumps({"experts": store.shape[0], "bytes": store.shape[1], "format": format,
                                 "declared": self.declared.get(layer), "facts": facts or {}}, sort_keys=True)
-        # The bytes are written on a thread of the plugin's (_write), so the load goes on meanwhile: from the staging
-        # buffer the layer was packed into, which _stage() then gives out again once they are written (a copy of
-        # them, a MoE model's 40 stores of 432 MB, took its first start 10 s), or a host copy of a device's store.
+        # The bytes are written on a thread of their own (disk_cache.Writes), so the load goes on meanwhile: from the
+        # staging buffer the layer was packed into, which _stage() then gives out again once they are written (a copy
+        # of them, a MoE model's 40 stores of 432 MB, took its first start 10 s), or a host copy of a device's store.
         if host is not None:
             written.clear()
-        self._writes(layer).put((layer, path, meta, host if host is not None else store.cpu(), written, described))
+        data = host if host is not None else store.cpu()
+
+        def write(temporary):
+            data.numpy().tofile(temporary)
+            meta.write_text(described, encoding="utf-8")
+
+        def failed(error):
+            self.kept[layer] = f"not written: {error}"
+        if self._writes is None:
+            self._writes = _writer("grouped-experts-keep", WRITES_QUEUED)
+        self._writes.put(path, write, done=None if host is None else written.set, failed=failed)
         self.kept[layer] = "kept"
         return True
 
-    def _writes(self, layer):
-        """keep()'s queue, its writing thread started with the first store kept."""
-        import queue
-        if getattr(self, "_queue", None) is None:
-            self._queue = queue.Queue(maxsize=WRITES_QUEUED)
-            self._writer = threading.Thread(target=self._write, name="grouped-experts-keep", daemon=True)
-            self._writer.start()
-        return self._queue
-
-    def _write(self):
-        from crit_plugins import disk_cache
-        while True:
-            item = self._queue.get()
-            if item is None:
-                return
-            layer, path, meta, data, written, described = item
-            temporary = path.with_suffix(".tmp")
-            try:
-                data.numpy().tofile(temporary)
-                meta.write_text(described, encoding="utf-8")
-                temporary.replace(path)
-            except OSError as error:
-                temporary.unlink(missing_ok=True)
-                disk_cache.forget(path)
-                self.kept[layer] = f"not written: {error}"
-            finally:
-                if written is not None:
-                    written.set()
-
     def kept_written(self):
         """Waits until every store keep() queued is written (close() does too)."""
-        writer, queue = getattr(self, "_writer", None), getattr(self, "_queue", None)
-        if writer is not None:
-            queue.put(None)
-            writer.join()
-            self._writer = self._queue = None
+        if self._writes is not None:
+            self._writes.close()
+            self._writes = None
 
     # -- device form ----------------------------------------------------------------------------------------------------
     def fuses(self, layer, hook, prompt=False):

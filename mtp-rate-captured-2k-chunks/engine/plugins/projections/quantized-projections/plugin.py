@@ -27,24 +27,65 @@ def _encoders_code():
 
 
 STAGING_BYTES = 256 << 20  # the least a locked buffer _read_kept reads a kept matrix into holds
+WRITES_QUEUED = 64         # kept matrices copied to the host and not yet written, at most (a trunk matrix: MBs)
 
 
-def _write_kept(path, encoded, encoded_format):
-    """An encoded matrix's tensors written one after another (each 256-byte aligned) into `path`; returns what
-    _read_kept needs to read them back: their names, dtypes, shapes, places in the file and devices."""
+def _kept_bytes(encoded, encoded_format):
+    """An encoded matrix's tensors as _write_kept writes them: (what _read_kept needs to read them back: their names,
+    dtypes, shapes, places in the file and devices; [(offset, bytes on the host)]), each 256-byte aligned. The copies
+    to the host are made here, on the loading thread, before anything else can write the tensors."""
     import torch
-    items, at = {}, 0
+    items, pieces, at = {}, [], 0
+    for name, value in encoded.items():
+        at = -(-at // 256) * 256
+        data = value.detach().contiguous().cpu().reshape(-1).view(torch.uint8).numpy()
+        items[name] = {"dtype": str(value.dtype).removeprefix("torch."), "shape": list(value.shape),
+                       "offset": at, "bytes": int(data.nbytes), "device": str(value.device)}
+        pieces.append((at, data))
+        at += int(data.nbytes)
+    return {"format": encoded_format, "bytes": at, "tensors": items}, pieces
+
+
+def _write_kept(path, described, pieces):
+    """_kept_bytes' pieces written into `path` (on disk_cache.Writes' thread)."""
     with open(path, "wb") as out:
-        for name, value in encoded.items():
-            at = -(-at // 256) * 256
+        for at, data in pieces:
             out.seek(at)
-            data = value.detach().contiguous().cpu().reshape(-1).view(torch.uint8).numpy()
             out.write(data.tobytes() if not data.flags.c_contiguous else memoryview(data))
-            items[name] = {"dtype": str(value.dtype).removeprefix("torch."), "shape": list(value.shape),
-                           "offset": at, "bytes": int(data.nbytes), "device": str(value.device)}
-            at += int(data.nbytes)
-        out.truncate(at)
-    return {"format": encoded_format, "bytes": at, "tensors": items}
+        out.truncate(described["bytes"])
+
+
+class _Written:
+    """crit_plugins.disk_cache.Writes where the crit this package runs on has none (crit 0.29.0): each file written
+    as it is put, on the loading thread."""
+
+    def put(self, path, write, done=None, failed=None):
+        from crit_plugins import disk_cache
+        temporary = Path(path).with_suffix(".tmp")
+        try:
+            write(temporary)
+            temporary.replace(path)
+        except Exception as error:  # noqa: BLE001 - as Writes: the file is not kept, its owner hears why
+            temporary.unlink(missing_ok=True)
+            disk_cache.forget(path)
+            if failed is not None:
+                failed(error)
+        finally:
+            if done is not None:
+                done()
+
+    def wait(self):
+        pass
+
+    def close(self):
+        pass
+
+
+def _writer(name, queued):
+    """disk_cache.Writes(name, queued), or _Written on a crit without it."""
+    from crit_plugins import disk_cache
+    found = getattr(disk_cache, "Writes", None)
+    return found(name, queued) if found is not None else _Written()
 
 
 class DeviceMatrices:
@@ -68,8 +109,16 @@ class DeviceMatrices:
     scratch = None        # the engine's scratch (context.scratch), which the calls on its device compute in
     cache = None          # the host's cache folder (context.cache), where re-encoded target matrices are kept
     kept_encodings = {}   # "restored" / "kept" / a reason not kept -> how many re-encoded target matrices came so
+    _writes = None        # _encoded()'s writes of the matrices it keeps (disk_cache.Writes), from the first
+
+    def kept_written(self):
+        """Waits until every matrix _encoded() kept is written (close() does too)."""
+        if self._writes is not None:
+            self._writes.close()
+            self._writes = None
 
     def close(self):
+        self.kept_written()
         self._drop_staging()
         if self.scratch is not None:   # the engine closes: its scratch is used no more
             device_matrices.use_scratch(self.device, self.scratch, use=False)
@@ -271,15 +320,20 @@ class DeviceMatrices:
         if not admitted:
             self._count(reason)
             return encoded, encoded_format
-        temporary = path.with_suffix(".tmp")
-        try:
-            meta.write_text(json.dumps(_write_kept(temporary, encoded, encoded_format)), encoding="utf-8")
-            temporary.replace(path)
-            self._count("kept")
-        except OSError as error:
-            temporary.unlink(missing_ok=True)
-            disk_cache.forget(path)
+        described, pieces = _kept_bytes(encoded, encoded_format)
+
+        def write(temporary):
+            _write_kept(temporary, described, pieces)
+            meta.write_text(json.dumps(described), encoding="utf-8")
+
+        def failed(error):
             self._count(f"not written: {error}")
+            self._count("kept", -1)
+        # written on a thread of their own, the load going on meanwhile (2.5 s of a MoE model's first start)
+        if self._writes is None:
+            self._writes = _writer("quantized-projections-keep", WRITES_QUEUED)
+        self._count("kept")
+        self._writes.put(path, write, failed=failed)
         return encoded, encoded_format
 
     def _read_kept(self, path):
@@ -339,8 +393,8 @@ class DeviceMatrices:
             event.synchronize()
             unlock_host(tensor)
 
-    def _count(self, how):
-        self.kept_encodings = {**self.kept_encodings, how: self.kept_encodings.get(how, 0) + 1}
+    def _count(self, how, by=1):
+        self.kept_encodings = {**self.kept_encodings, how: self.kept_encodings.get(how, 0) + by}
 
     def target_encoding(self, role):
         """The format a target matrix of `role` stored in 16 bits is re-encoded to at load (fp8, nvfp4), or None to

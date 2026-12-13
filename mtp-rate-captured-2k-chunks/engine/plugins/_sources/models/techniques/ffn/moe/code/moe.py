@@ -51,12 +51,26 @@ def _kept_key(m, layer, prefix, count, interleaved, device):
     if (device == "cpu" or identity is None or getattr(m.experts, "restore", None) is None
             or getattr(m.experts, "keep", None) is None):
         return None
-    tensors = identity(prefix)
-    if not tensors:
+    tensors = _identity_digest(m, prefix)
+    if tensors is None:
         return None
     return {"tensors": tensors, "count": count, "interleaved": interleaved,
             "want": m.expert_format if layer == m.layers else None,
             "experts": sorted(m.parts.facts("experts")), "code": _code_digest()}
+
+
+def _identity_digest(m, prefix):
+    """A digest of the checkpoint's identity of the tensors named `prefix`... (Checkpoint.identity), or None where it
+    has none: read once a load for each layer, which asks for its key twice and whose experts plugin hashes the key
+    at each of three uses (a layer's thousands of entries through JSON each time: 1.4 s of a MoE model's first
+    start)."""
+    found = m.__dict__.setdefault("_identity_digests", {})
+    if prefix not in found:
+        import hashlib
+        import json
+        tensors = m.ck.identity(prefix)
+        found[prefix] = hashlib.sha256(json.dumps(tensors).encode()).hexdigest() if tensors else None
+    return found[prefix]
 
 
 def router_rule(moe, defaults=None):
