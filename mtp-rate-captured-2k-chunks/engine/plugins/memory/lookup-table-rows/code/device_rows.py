@@ -164,21 +164,7 @@ E2M1 = (0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3
 FORMATS = (None, "nvfp4", "fp8", "fp8:row")   # and "gguf:<TYPE>" (gguf_type)
 ENCODED_VERSION = 1   # of the files a re-encoded table is cached in: another version is another file
 JOINED_VERSION = 1    # of the file a resident table's rows are joined into in the host's cache (_Part._joined)
-JOIN_PIECE = 64 << 20   # _copy_into's pieces, where crit_plugins.files has no copy_into
-
-
-def _copy_into(spans, path):
-    """crit_plugins.files.copy_into one piece after another, for a crit without it."""
-    with open(path, "wb") as out:
-        for source, offset, size in spans:
-            with open(source, "rb") as handle:
-                handle.seek(offset)
-                while size:
-                    piece = handle.read(min(size, JOIN_PIECE))
-                    if not piece:
-                        raise OSError(f"{source} ends before its rows do")
-                    out.write(piece)
-                    size -= len(piece)
+JOIN_PIECE = 64 << 20   # the joined file's writes (_Part._join_later): a close waits for one at most
 
 
 def gguf_type(format):
@@ -200,6 +186,7 @@ class _Part:
         self.native = False
         self.native_unavailable = None   # why the Python reader serves where the native one was wanted
         self._mapping = self._registered = None
+        self._joining = None   # _join_later's write: (thread, stop)
         self._host_at = None   # where the registered range starts, where it is not the mapping's first byte
         self._sites = {}
         self._captured = []   # sites a captured graph reads: out of the eager ring for the graph's life
@@ -238,28 +225,33 @@ class _Part:
     def from_resident(self, files):
         """The files' rows held in registered host memory (no reader): a table held in memory, gathered over the link
         as a tensor's rows are. Rows of one file are the file's own pages (_file_resident: the page cache's, read-only,
-        so the table is in host memory once, not a second time in a copy beside the cache); else read once into
-        memory of their own."""
+        so the table is in host memory once, not a second time in a copy beside the cache); rows spread over files and
+        spans are a file of the host's cache that joins them (_joined), else read once into memory of their own, which
+        then become that file once the load is over (_join_later): written during the load, a MoE engine's 20 GB of
+        n-gram rows took its first start 20-30 s beside the weights' reads, read alone 6."""
         if len(files) == 1 and self._file_resident(*files[0]):
             return
-        joined = self._joined(files)   # rows spread over files and spans: joined once into one file of the cache
-        if joined is not None and self._file_resident(joined, 0, sum(rows for _, _, rows in files)):
+        rows = sum(rows for _, _, rows in files)
+        joined, kept = self._joined(files)
+        if kept and self._file_resident(str(joined), 0, rows):
             return
-        nbytes = sum(rows * self.row_bytes for _, _, rows in files)
+        nbytes = rows * self.row_bytes
         self._mapping = self.owner._need_memory().map_anonymous(nbytes)
         out = memoryview(self.owner.memory.host_tensor(self._mapping.address, nbytes).numpy())
         # in pieces read at once (crit_plugins.files.read_into): one read after another filled it at about 1 GB/s
         read_into([(path, offset, rows * self.row_bytes) for path, offset, rows in files], out)
         self._view(nbytes, read_only=False)
+        if joined is not None and not kept:
+            self._join_later(joined, out)
 
     def _joined(self, files):
-        """The rows of `files` ([(path, offset, rows)]) as one file of the host's cache (the owner's `cache`), written
-        once and reopened by later loads while the files are unchanged, within crit_plugins.disk_cache's cap and
-        free-space floor; None where there is no cache, no CUDA device, or it cannot be written. A table stored in
-        pieces (Qwen4-35B-A3B's n-gram rows: 128 tensors over five files) is then served from one file's pages too."""
+        """(path, kept): the file of the host's cache (the owner's `cache`) that joins the rows of `files` ([(path,
+        offset, rows)]) while the files are unchanged, and whether the cache holds it; (None, False) where there is no
+        cache or no CUDA device. A table stored in pieces (a MoE engine's n-gram rows: 128 tensors over five files) is
+        then served from one file's pages too."""
         cache = getattr(self.owner, "cache", None)
         if cache is None or self.device.type != "cuda" or os.name == "nt":
-            return None
+            return None, False
         import hashlib
         import json
         from pathlib import Path
@@ -267,31 +259,48 @@ class _Part:
         identity = [[str(Path(p).resolve()), int(o), int(r), os.stat(p).st_size, os.stat(p).st_mtime_ns]
                     for p, o, r in files] + [self.row_bytes, JOINED_VERSION]
         path = Path(cache) / f"rows-{hashlib.sha256(json.dumps(identity).encode()).hexdigest()[:16]}.bin"
-        nbytes = sum(rows for _, _, rows in files) * self.row_bytes
         try:
-            if path.is_file() and path.stat().st_size == nbytes:
+            if path.is_file() and path.stat().st_size == sum(rows for _, _, rows in files) * self.row_bytes:
                 disk_cache.touch(path, [])
-                return str(path)
-            path.parent.mkdir(parents=True, exist_ok=True)
-            admitted, _ = disk_cache.admit(path, nbytes, [])
-            if not admitted:
-                return None
+                return path, True
+        except OSError:
+            pass
+        return path, False
+
+    def _join_later(self, path, rows):
+        """Writes `rows` (the part's memory, in order) as the joined file `path` on a thread once the load is over
+        (crit_plugins.memory's served: the device serves), within crit_plugins.disk_cache's cap and free-space floor,
+        so the next load maps it (_joined); close() ends the write, which then leaves no file."""
+        from crit_plugins.memory import of
+        served, stop = getattr(of(self.device), "served", None), threading.Event()
+        if served is None:   # a crit that does not say when a load is over: no joined file, every load reads them
+            return
+
+        def write():
+            from crit_plugins import disk_cache
+            while not served.wait(1.0):
+                if stop.is_set():
+                    return
             part = path.with_suffix(f".{os.getpid()}.part")
-            spans = [(source, offset, rows * self.row_bytes) for source, offset, rows in files]
-            try:   # in pieces at once (crit_plugins.files.copy_into): one after another copied 20 GB in 36 s, not 10
-                from crit_plugins.files import copy_into
-            except ImportError:
-                copy_into = _copy_into
-            copy_into(spans, part)
-            os.replace(part, path)
-        except (OSError, ValueError):
             try:
-                part.unlink()
-            except (OSError, UnboundLocalError):
-                pass
-            disk_cache.forget(path)
-            return None
-        return str(path)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                if not disk_cache.admit(path, len(rows), [])[0]:
+                    return
+            except OSError:
+                return
+            try:
+                with open(part, "wb") as out:
+                    for at in range(0, len(rows), JOIN_PIECE):
+                        if stop.is_set():
+                            raise OSError("the table closed before its joined file was written")
+                        out.write(rows[at:at + JOIN_PIECE])
+                os.replace(part, path)
+            except OSError:
+                part.unlink(missing_ok=True)
+                disk_cache.forget(path)
+        thread = threading.Thread(target=write, name="lookup-table-rows-join", daemon=True)
+        self._joining = (thread, stop)
+        thread.start()
 
     def _file_resident(self, path, offset, rows):
         """The rows in the file's own pages, mapped read-only, faulted in at once (host_memory.populate) and
@@ -420,6 +429,11 @@ class _Part:
         return self.mode == "file" and self.reader.failed()
 
     def close(self):
+        if self._joining is not None:   # the joined file's write ends before the memory it writes goes
+            thread, stop = self._joining
+            self._joining = None
+            stop.set()
+            thread.join()
         if self.mode == "file" and not self.native and self.reader is not None:
             self.reader.close()
         self.reader, self._sites, self.rows_u8 = None, {}, None
