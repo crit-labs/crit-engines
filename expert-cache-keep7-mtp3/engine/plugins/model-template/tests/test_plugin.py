@@ -1,0 +1,985 @@
+"""The models core on the host: every finished model plugin's layout is well formed, its manifest declares the options
+compose() reads with the same defaults, a layout naming what no technique gives is refused, prompt spans follow the
+timed cost model within the budget and the room, and row groups multiply each prompt chunk alone and one-token rows
+in calls of at most invariant_rows."""
+import importlib
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+
+from crit_plugins.testing import PluginTestCase
+
+HERE = Path(__file__).resolve().parents[1]
+
+
+def template(name):
+    """A module of the core's code, imported as a model plugin imports it (its code/ folder the source `template`)."""
+    from crit_plugins.assemble import plugin_package
+    from crit_plugins.manifest import load_manifest
+    return importlib.import_module(f"{plugin_package(load_manifest(HERE)).__name__}.template.{name}")
+
+
+class LayoutTests(PluginTestCase):
+    def test_the_layout_of_every_model_plugin_that_extends_this_core_checks(self):
+        checked = 0
+        for manifest in self.registry():
+            if (manifest.get("extends") or {}).get("id") != "model-template":
+                continue
+            # checked in the plugin's own package: the core's techniques and the plugin's own (a family's pieces)
+            from crit_models.plugin import layout
+            self.assertIn("mixers", layout(manifest["folder"]))   # a problem raises with its name
+            checked += 1
+        self.assertTrue(checked or not (HERE.parents[1] / "cache").is_dir())   # crit's library holds some
+
+    def test_the_manifest_declares_composes_options_with_its_defaults(self):
+        compose = template("compose")
+        manifest = json.loads((HERE / "plugin.json").read_text(encoding="utf-8"))
+        self.assertEqual({k: v["default"] for k, v in manifest["options"].items()}, compose.DEFAULTS)
+        self.assertEqual(manifest["fills"], [])   # a core: model plugins extend it, no engine selects it
+
+    def test_the_draft_layers_precision_on_auto_follows_the_quality_mode(self):
+        from crit_plugins import kernels
+        shape, compose = template("shape"), template("compose")
+        self.addCleanup(kernels.use_quality_mode, None)
+        for mode, want in (("speed", ("nvfp4", "fp8:row")), ("preserve", ("bf16", "bf16")), (None, ("bf16", "bf16"))):
+            with self.subTest(mode=mode):
+                kernels.use_quality_mode(mode)
+                found = shape.precision(compose.DEFAULTS)
+                self.assertEqual((found["mtp_encode"], found["mtp_kv"]), want)
+                self.assertEqual(found["kv"], "auto")   # resolved with the checkpoint's KV scales (Shape)
+                set_ = shape.precision({**compose.DEFAULTS, "mtp_encode": "fp8", "mtp_kv": "bf16"})
+                self.assertEqual((set_["mtp_encode"], set_["mtp_kv"]), ("fp8", "bf16"))   # an option set is that way
+
+    def test_the_draft_encodings_auto_takes_only_what_the_projections_plugin_makes(self):
+        # A BF16 checkpoint served by a projections plugin that re-encodes nothing (projections-dense) in speed: auto
+        # keeps the drafter's matrices as stored rather than asking a re-encoding the plugin refuses (the load used to
+        # fail). It asks the slot's facts (projections:draft-<encoding>, each projections plugin's own tests hold its
+        # declaration to its load()), never a plugin's or a checkpoint's name.
+        from crit_plugins import kernels
+        shape, compose = template("shape"), template("compose")
+        self.addCleanup(kernels.use_quality_mode, None)
+        both = ("rounds:projections", "projections:draft-nvfp4", "projections:draft-fp8")
+        for mode in ("speed", "preserve", None):
+            kernels.use_quality_mode(mode)
+            for made, want in (((), "bf16"), (("rounds:projections",), "bf16"), (both, "nvfp4"),
+                               (("projections:draft-fp8",), "fp8")):
+                with self.subTest(mode=mode, made=made):
+                    facts = lambda slot, made=made: made if slot == "projections" else ("projections:draft-nvfp4",)
+                    found = shape.precision(compose.DEFAULTS, facts)
+                    self.assertEqual(found["mtp_encode"], want if mode == "speed" else "bf16")
+                    self.assertEqual(found["mtp_kv"], "fp8:row" if mode == "speed" else "bf16")   # its own rule
+                    for asked in ("nvfp4", "bf16"):   # an option set is passed on (a plugin that cannot refuses it)
+                        self.assertEqual(shape.precision({**compose.DEFAULTS, "mtp_encode": asked}, facts)
+                                         ["mtp_encode"], asked)
+
+    def test_a_layout_naming_an_unknown_block_or_key_is_refused(self):
+        compose = template("compose")
+        layout = {"schema": compose.SCHEMA, "mixers": {"full_attention": {"block": "lstm"}}, "colour": 1,
+                  "residual": {"block": "braid"}}
+        problems = compose.check(layout)
+        self.assertTrue(any("unknown keys colour" in p for p in problems), problems)
+        self.assertTrue(any("mixers.full_attention names a block" in p for p in problems), problems)
+        otherwise = {"schema": compose.SCHEMA, "mixers": {"full_attention": {"block": "attention", "otherwise": "lstm"}}}
+        self.assertTrue(any("mixers.full_attention.otherwise" in p for p in compose.check(otherwise)))
+        self.assertTrue(any("residual names how blocks join" in p for p in problems), problems)
+        del layout["colour"]   # the plugin's own techniques, which compose() takes beside the library's
+        self.assertEqual(compose.check(layout, blocks={"lstm": object}, residuals={"braid": object}), [])
+
+    def test_the_core_alone_composes_no_model(self):
+        compose = template("compose")
+        with self.assertRaisesRegex(ValueError, "the core a model plugin extends"):
+            compose.layout_of(None)
+        with self.assertRaisesRegex(ValueError, "the core a model plugin extends"):
+            compose.layout_of(compose.LAYOUT)   # a layout lies in a model plugin's folder
+
+
+class OwnTechniqueTests(PluginTestCase):
+    """A model plugin's own techniques (code in its own folder that its manifest mounts as sources, a family's pieces
+    in its finished model plugin) mount beside the core's: the core's library() gives their blocks and drafters, a
+    layout may name them, and a name a library technique gives already is refused."""
+
+    def plugin(self, root, technique):
+        import tempfile
+        folder = Path(tempfile.mkdtemp(dir=root)) / "family-model"
+        (folder / "techniques" / "mine" / "code").mkdir(parents=True)
+        (folder / "techniques" / "mine" / "code" / "mine.py").write_text(technique, encoding="utf-8")
+        manifest = {"schema": "crit-plugin-v1", "id": "family-model", "title": "a family's model plugin",
+                    "fills": ["model"], "needs": [["model_type:family"]], "devices": ["cpu"],
+                    "sources": {"core": Path(os.path.relpath(HERE, folder)).as_posix(), "mine": "techniques/mine/code"}, "extends": "core",
+                    "entry": "plugin.py:create"}
+        (folder / "plugin.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (folder / "plugin.py").write_text("def create(context, options, parts):\n    return None\n", encoding="utf-8")
+        from crit_plugins.assemble import plugin_package
+        from crit_plugins.manifest import load_manifest
+        package = plugin_package(load_manifest(folder)).__name__
+        return importlib.import_module(f"{package}.core.template.blocks"), \
+            importlib.import_module(f"{package}.core.template.compose")
+
+    def test_its_blocks_and_drafters_mount_beside_the_cores(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            blocks, compose = self.plugin(root, "class Own:\n    pass\n\n\nclass Drafts:\n    pass\n\n\n"
+                                                "BLOCKS = {'own-block': Own}\nDRAFTERS = {'own-drafter': Drafts}\n")
+            found, joins, drafts = blocks.library()
+            self.assertIn("own-block", found)
+            self.assertIn("attention", found)   # the core's own techniques beside it
+            self.assertIn("own-drafter", drafts)
+            self.assertEqual(set(blocks.own_sources()[1]), {"mine"})
+            layout = {"schema": compose.SCHEMA, "mixers": {"full_attention": {"block": "own-block"}},
+                      "draft": {"block": "own-drafter", "prefix": "mtp."}}
+            self.assertEqual(compose.check(layout), [])
+
+    def test_a_name_a_library_technique_gives_is_refused(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            blocks, _ = self.plugin(root, "class Mine:\n    pass\n\n\nBLOCKS = {'attention': Mine}\n")
+            with self.assertRaisesRegex(ValueError, "two techniques give the block attention"):
+                blocks.library()
+
+    def test_the_core_alone_mounts_no_plugins_own_techniques(self):
+        self.assertEqual(template("blocks").own_sources()[1], {})
+
+
+class CompanionTests(PluginTestCase):
+    """A companion drafter (companion.py): the folder the option names, else the one beside the checkpoint that holds
+    the layout's companion model_type and fits the model, nearest first; two that fit at one level are refused."""
+
+    class Drafter:
+        @staticmethod
+        def fits(config, shape):
+            return None if config.get("backbone_hidden_size") == shape.hidden else "reads another width"
+
+    class Shape:
+        hidden = 64
+
+    SPEC = {"block": "own-drafter", "companion": "own_assistant"}
+
+    def folder(self, path, model_type="own_assistant", width=64):
+        path.mkdir(parents=True)
+        (path / "config.json").write_text(json.dumps({"model_type": model_type, "backbone_hidden_size": width}),
+                                          encoding="utf-8")
+        return path
+
+    def find(self, checkpoint, given=""):
+        return template("companion").find(self.SPEC, checkpoint, given, self.Drafter, self.Shape)
+
+    def test_the_folder_beside_the_checkpoint_that_fits(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            model = self.folder(root / "model", "own")
+            self.folder(root / "wide-assistant", width=128)        # another model's drafter
+            self.folder(root / "other", "something_else")
+            self.folder(model / "inside")                          # never the checkpoint's own folder
+            self.assertIsNone(self.find(model))
+            fits = self.folder(root / "assistant")
+            self.assertEqual(self.find(model).folder.resolve(), fits.resolve())
+            self.folder(root / "second")
+            with self.assertRaisesRegex(ValueError, "2 own_assistant drafters fit"):
+                self.find(model)
+
+    def test_a_snapshot_folder_one_level_up_and_the_option_first(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            model = self.folder(root / "repo-model" / "rev1", "own")
+            fits = self.folder(root / "repo-assistant" / "rev2")
+            self.assertEqual(self.find(model).folder.resolve(), fits.resolve())
+            given = self.folder(root / "elsewhere" / "named")
+            self.assertEqual(self.find(model, str(given)).folder, given)
+            with self.assertRaisesRegex(ValueError, "holds no own_assistant checkpoint"):
+                self.find(model, str(model))
+            with self.assertRaisesRegex(ValueError, "reads another width"):
+                self.find(model, str(self.folder(root / "wide", width=128)))
+            self.assertIsNone(self.find(None))                     # a load without a folder: the option only
+
+    def test_a_layout_names_a_companion_or_a_stored_draft_block(self):
+        compose = template("compose")
+        base = {"schema": compose.SCHEMA, "mixers": {"full_attention": {"block": "attention"}}}
+        self.assertTrue(compose.check({**base, "draft": {"block": "mtp", "companion": "own_assistant"}}))
+        self.assertTrue(compose.check({**base, "draft": {"block": "mtp"}}))
+        self.assertEqual(compose.check({**base, "draft": {"block": "block-drafter", "prefix": "mtp."}}), [])
+        self.assertEqual(compose.check({**base, "draft": {"block": "block-drafter", "companion": "own_assistant"}}), [])
+
+    def test_a_published_hidden_state_drafter_is_described_by_cores_reader_with_its_format(self):
+        import tempfile
+        from types import SimpleNamespace
+        companion = template("companion")
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            dflash = self.folder(root / "dflash", "qwen3")
+            config = {"architectures": ["DFlash2DraftModel"], "model_type": "qwen3", "num_hidden_layers": 2,
+                      "dflash_config": {"block_size": 4, "mask_token_id": 7, "target_layer_ids": [0, 2]}}
+            (dflash / "config.json").write_text(json.dumps(config), encoding="utf-8")
+            found = companion.published(dflash, [["^x\\.", ""]], target_layers=4)
+            self.assertEqual((found.drafter.format, found.drafter.taps, found.names), ("dflash2", (1, 3), [["^x\\.", ""]]))
+            self.assertIsNone(companion.published(self.folder(root / "assistant")))   # no hidden-state drafter
+            self.assertIsNone(companion.published(root / "missing"))
+            with self.assertRaisesRegex(ValueError, "reach past"):                    # Core's reader's bound
+                companion.published(dflash, target_layers=2)
+        # tap k is the row on entry to layer application k; the last layer's output is no row the core keeps
+        self.assertEqual(companion.entry_taps(SimpleNamespace(taps=(0, 1, 3)), 4), (0, 1, 3))
+        with self.assertRaisesRegex(ValueError, "last layer's output"):
+            companion.entry_taps(SimpleNamespace(taps=(1, 4)), 4)
+
+    def test_a_layouts_companions_name_a_releases_spelling_per_format(self):
+        compose = template("compose")
+        base = {"schema": compose.SCHEMA, "mixers": {"full_attention": {"block": "attention"}}}
+        self.assertEqual(compose.check({**base, "companions": {"dflash": {"names": [["^a\\.", "b."]]}}}), [])
+        self.assertTrue(compose.check({**base, "companions": {"dflash": {"rules": []}}}))
+        self.assertTrue(compose.check({**base, "companions": [["^a\\.", "b."]]}))
+
+    def test_a_layouts_unread_declarations_name_a_pattern_and_a_reason(self):
+        compose = template("compose")
+        base = {"schema": compose.SCHEMA, "mixers": {"full_attention": {"block": "attention"}}}
+        scale = {"names": "^layers\\.\\d+\\.q_proj\\.input_scale$", "beside": "F8_E4M3", "reason": "per-row scaling"}
+        self.assertEqual(compose.check({**base, "unread": [scale]}), [])
+        self.assertEqual(compose.check({**base, "unread": [{"names": "^lm_head\\.input_scale$", "reason": "r"}]}), [])
+        for bad in ({"names": "^a\\."}, {"names": "^a\\.", "reason": ""}, {"names": "(", "reason": "r"},
+                    {**scale, "when": "always"}):
+            self.assertTrue(any("unread" in p for p in compose.check({**base, "unread": [bad]})), bad)
+        self.assertTrue(compose.check({**base, "unread": scale}))   # a list of declarations, not one
+
+
+class DraftCacheTests(PluginTestCase):
+    """A drafter technique's cache (draft_cache.FeatureCache): a prompt's chunks into its session, the session into a
+    round slot, then each round's committed columns from the kept feature rows; every layer reads each position's row
+    back, a ring layer any window of up to its ring as one span."""
+
+    def test_prompt_chunks_seeding_and_catch_up_keep_every_position(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch")
+        from types import SimpleNamespace
+        d = template("draft_cache")
+
+        class Cache(d.FeatureCache):
+            def cache_rows(self, taps, positions, prompt=False, tokens=None):   # its feature, then its position
+                k = (taps[:, :1] + 0 * positions[:, None]).to(torch.bfloat16)[:, None, :].expand(-1, 1, 2)
+                v = positions.to(torch.bfloat16)[:, None, None].expand(-1, 1, 2)
+                return [(k, v), (k, v)]
+
+        tokens, r = 64, 9
+        cache = Cache(torch, torch.device("cpu"), 2, 4, 3, 1, 2, [0, r], tokens)
+        session = SimpleNamespace(prompt=list(range(30)))
+        hidden = torch.arange(30, dtype=torch.float32)[:, None].expand(30, 3)
+        for first in range(0, 30, 8):   # the prompt's chunks, its feature rows the positions
+            count = min(8, 30 - first)
+            cache.prompt([(session, first, count, 0)], hidden[first:first + count])
+        cache.seed_session(1, session)
+        self.assertIsNone(session.draft_rows)
+
+        def window_reads_back(frontier):   # a ring holds its last r positions: any window of them, as one span
+            for first in range(frontier - r, frontier):
+                last = torch.tensor([frontier - 1])
+                a, b = d.span(r, torch.tensor([first]), last)
+                self.assertTrue(torch.equal(cache.v[1][1, 0, int(a):int(b) + 1, 0].float(),
+                                            torch.arange(first, frontier, dtype=torch.float32)), (first, frontier))
+                found = d.positions_of(torch, r, torch.tensor([first]), last, 2 * r + 1)[0]
+                inside = found >= 0
+                self.assertEqual(int(inside.sum()), frontier - first)
+                self.assertTrue(torch.equal(cache.v[1][1, 0, inside, 0].float(), found[inside].float()))
+        frontier = 30
+        window_reads_back(frontier)
+        for count in (3, 1, 4, 2):   # rounds: their committed columns' feature rows are their positions
+            cache.features[1, :, 0] = torch.arange(frontier, frontier + 4, dtype=torch.bfloat16)
+            frontier += count
+            view = SimpleNamespace(rows=2, frontier=torch.tensor([0, frontier]), catch_up_count=torch.tensor([0, count]))
+            cache.catch_up(view)
+            window_reads_back(frontier)
+        positions = torch.arange(frontier, dtype=torch.float32)
+        self.assertTrue(torch.equal(cache.v[0][1, 0, :frontier, 0].float(), positions))     # a full layer's
+        self.assertTrue(torch.equal(cache.k[0][1, 0, :frontier, 0].float(), positions))
+        self.assertEqual(d.ring(8, 4, 100), 12)
+        self.assertEqual(d.ring(80, 4, 100), 0)   # a doubled ring past the context keeps every position
+
+    def test_a_chunks_columns_as_slices_are_each_positions_spots(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch")
+        d = template("draft_cache")
+        tokens, r = 40, 9
+        for ring in (0, r):
+            for first in (0, 5, 9, 13, 31):   # tokens - 1 among the last ones: the column no read reaches
+                for count in range(1, tokens - first + 1):
+                    want = torch.full((d.columns(ring, tokens),), -1)
+                    row = max(0, count - ring) if ring else 0   # a ring's last positions
+                    positions = torch.arange(first + row, first + count)
+                    for at in d.spots(torch, ring, tokens, positions):
+                        want[at] = positions - first
+                    found = torch.full_like(want, -1)
+                    for at, taken in d.runs(ring, tokens, first, count):
+                        self.assertTrue(bool((found[at] == -1).all()), (ring, first, count))   # a column once
+                        found[at] = torch.arange(count)[taken]
+                    self.assertTrue(torch.equal(found, want), (ring, first, count))
+
+    def test_a_padded_chunks_rows_are_kept_as_its_own_rows_are(self):
+        # A captured prompt chunk computes the rows of its whole bucket inside its graph: keep() places the real ones.
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch")
+        from types import SimpleNamespace
+        d = template("draft_cache")
+
+        class Cache(d.FeatureCache):
+            def cache_rows(self, taps, positions, prompt=False, tokens=None):
+                k = (taps[:, :2] * 3 + positions[:, None]).to(torch.bfloat16)[:, None, :].expand(-1, 2, 2)
+                return [(k, k + 1), (k + 2, k + 3), (k + 4, k + 5)]
+
+        tokens, bucket = 64, 16
+        cache = Cache(torch, torch.device("cpu"), 2, 4, 3, 2, 2, [0, 9, 5], tokens)
+        prompt = list(range(45))
+        hidden = torch.randn(len(prompt) + bucket, 3, generator=torch.Generator().manual_seed(5))
+        eager, kept = SimpleNamespace(prompt=prompt), SimpleNamespace(prompt=prompt)
+        for first in range(0, len(prompt) - 1, 11):
+            count = min(11, len(prompt) - 1 - first)
+            cache.prompt([(eager, first, count, first)], hidden)
+            padded = torch.arange(first, first + bucket)   # the bucket's positions, its rows past `count` padding
+            cache.keep(kept, first, count, cache.cache_rows(hidden[first:first + bucket], padded, prompt=True))
+        for want, found in zip(eager.draft_rows, kept.draft_rows):
+            for i in range(3):
+                self.assertTrue(torch.equal(found[i], want[i]), i)
+        self.assertTrue(bool(eager.draft_rows[0][0][:, :44].float().abs().sum() > 0))
+
+    def test_a_writes_columns_are_spots_as_one_index_and_put_writes_them_at_once(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("torch")
+        d = template("draft_cache")
+        tokens, r = 64, 9
+        positions = torch.tensor([0, 8, 9, 17, 40, tokens - 1, 62])   # tokens - 1: an unused column's position
+        self.assertTrue(torch.equal(d.columns_at(torch, 0, tokens, positions), positions))
+        self.assertTrue(torch.equal(d.columns_at(torch, r, tokens, positions),
+                                    torch.stack(d.spots(torch, r, tokens, positions))))
+        cache = d.FeatureCache(torch, torch.device("cpu"), 3, 4, 3, 2, 4, [0, r], tokens)
+        slots = torch.tensor([0, 2, 1, 1, 2, 0, 0])
+        g = torch.Generator().manual_seed(3)
+        k, v = (torch.randn(7, 2, 4, generator=g).to(torch.bfloat16) for _ in range(2))
+        for i, ring in enumerate((0, r)):
+            want_k, want_v = cache.k[i].clone(), cache.v[i].clone()
+            for columns in d.spots(torch, ring, tokens, positions):
+                want_k[slots, :, columns], want_v[slots, :, columns] = k, v
+            cache.put(i, slots, positions, k, v)
+            self.assertTrue(torch.equal(cache.k[i], want_k) and torch.equal(cache.v[i], want_v), ring)
+
+
+class SpanTests(PluginTestCase):
+    def test_the_calibration_fits_a_steps_seconds_and_a_rows_bytes(self):
+        # The fit is Core's prompt-step budget's first guess (crit_plugins.steps, tests/test_steps.py).
+        rows = template("rows")
+        costs = rows.fit({(16, 0): 0.001, (64, 0): 0.002, (64, 1000): 0.003}, {16: 16 << 20, 64: 64 << 20})
+        self.assertEqual(costs["m"], float(f"{1 << 20:.4g}"))
+        self.assertEqual(set(costs), {"c", "a", "b", "m"})
+
+class PromptTierTests(PluginTestCase):
+    def composed(self, pools, device="cuda"):
+        import torch
+        from types import SimpleNamespace
+        model = template("model")
+        spans = SimpleNamespace(prefill_seconds=lambda start, stop: (stop - start) * 1e-3)
+        found = SimpleNamespace(pools=pools, kv_keys=list(pools), tiers_reason=None, spans=spans,
+                                device=torch.device(device))
+        return model, found
+
+    def test_the_options_turn_the_host_and_disk_tiers_on_keyed_by_the_engine_fingerprint(self):
+        import tempfile
+        from types import SimpleNamespace
+        from crit_plugins.prompt_tiers import PromptTiers
+        model, found = self.composed({"kv": SimpleNamespace(sliding=0)})
+        context = SimpleNamespace(fingerprint=lambda: "engine:1")
+        tiers = model.ComposedModel._tiers
+        self.assertIsNone(tiers(found, context, {"prompt_cache_host_share": 0.0, "prompt_cache_disk": ""}))
+        made = tiers(found, context, {"prompt_cache_host_share": 0.25, "prompt_cache_disk": ""})
+        self.assertIsInstance(made, PromptTiers)
+        self.assertEqual((made.fingerprint, made.disk), ("engine:1", None))
+        self.assertEqual(made.prefill(0, 1000), 1.0, "a restore is weighed against the prefill the spans predict")
+        with tempfile.TemporaryDirectory() as root:
+            made = tiers(found, context, {"prompt_cache_host_share": 0.0, "prompt_cache_disk": root,
+                                          "prompt_cache_disk_gib": 2.0})
+            self.assertEqual((type(made.disk).__name__, str(made.disk.root), made.disk.max_bytes),
+                             ("RawStore", root, 2 << 30))
+            made = tiers(found, context, {"prompt_cache_host_share": 0.0, "prompt_cache_disk": root})
+            self.assertGreater(made.disk.max_bytes, 0, "without a budget, half the folder's free space")
+        self.assertIsNone(found.tiers_reason)
+        # Off with the reason: a sliding window's ring, or no fingerprint to key copies by.
+        model, ring = self.composed({"local": SimpleNamespace(sliding=128)})
+        self.assertIsNone(tiers(ring, context, {"prompt_cache_host_share": 0.25, "prompt_cache_disk": ""}))
+        self.assertIn("ring", ring.tiers_reason)
+        model, bare = self.composed({"kv": SimpleNamespace(sliding=0)})
+        self.assertIsNone(tiers(bare, SimpleNamespace(), {"prompt_cache_host_share": 0.25, "prompt_cache_disk": ""}))
+        self.assertIn("fingerprint", bare.tiers_reason)
+
+    def test_the_host_tier_is_on_by_default_at_a_tenth_and_the_disk_tier_off(self):
+        options = json.loads((HERE / "plugin.json").read_text(encoding="utf-8"))["options"]
+        self.assertEqual((options["prompt_cache_host_share"]["default"], options["prompt_cache_disk"]["default"],
+                          options["prompt_cache_disk_gib"]["default"]), (0.1, "", 0.0))
+        from types import SimpleNamespace
+        from crit_plugins.prompt_tiers import PromptTiers
+        model, found = self.composed({"kv": SimpleNamespace(sliding=0)})
+        made = model.ComposedModel._tiers(found, SimpleNamespace(fingerprint=lambda: "engine:1"),
+                                          dict(template("compose").DEFAULTS))
+        self.assertIsInstance(made, PromptTiers, "the default options make a host tier")
+        self.assertIsNone(made.disk)
+
+    def test_off_a_cuda_device_only_a_disk_tier_asked_runs(self):
+        import tempfile
+        from types import SimpleNamespace
+        model, found = self.composed({"kv": SimpleNamespace(sliding=0)}, device="cpu")
+        context = SimpleNamespace(fingerprint=lambda: "engine:1")
+        tiers = model.ComposedModel._tiers
+        self.assertIsNone(tiers(found, context, {"prompt_cache_host_share": 0.1, "prompt_cache_disk": ""}))
+        self.assertIn("CUDA", found.tiers_reason)
+        model, found = self.composed({"kv": SimpleNamespace(sliding=0)}, device="cpu")
+        with tempfile.TemporaryDirectory() as root:
+            made = tiers(found, context, {"prompt_cache_host_share": 0.1, "prompt_cache_disk": root,
+                                          "prompt_cache_disk_gib": 1.0})
+            self.assertEqual((made.host_bytes, type(made.disk).__name__), (0, "RawStore"))
+        self.assertIsNone(found.tiers_reason)
+
+
+class CheckpointTests(PluginTestCase):
+    def test_the_index_names_the_shards_wherever_the_checkpoint_keeps_them(self):
+        # A checkpoint may keep its shards in a subfolder, which only its index names; a file beside the index that
+        # the index does not list (a draft layer stored apart) joins it, and a tensor two files hold is refused.
+        try:
+            import torch
+            from safetensors.torch import save_file
+        except ImportError:
+            self.skipTest("torch and safetensors")
+        import tempfile
+        checkpoint = template("checkpoint")
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "tensors").mkdir()
+            shards = {"tensors/model-00001-of-00002.safetensors": {"a.weight": torch.ones(2, 3)},
+                      "tensors/model-00002-of-00002.safetensors": {"b.weight": torch.full((4,), 2.0)}}
+            for name, tensors in shards.items():
+                save_file(tensors, str(root / name))
+            (root / "model.safetensors.index.json").write_text(json.dumps({
+                "metadata": {"total_size": 40},
+                "weight_map": {tensor: name for name, tensors in shards.items() for tensor in tensors}}),
+                encoding="utf-8")
+            save_file({"mtp.weight": torch.zeros(5)}, str(root / "mtp.safetensors"))
+            ck = checkpoint.Checkpoint(root)
+            self.assertEqual(sorted(ck.names()), ["a.weight", "b.weight", "mtp.weight"])
+            self.assertEqual((ck.shape("a.weight"), float(ck.get("b.weight", "cpu").sum()), ck.nbytes("mtp.weight")),
+                             ((2, 3), 8.0, 20))
+            ck.close()
+            save_file({"a.weight": torch.zeros(1)}, str(root / "again.safetensors"))
+            with self.assertRaisesRegex(ValueError, "a.weight is in model-00001-of-00002.safetensors and in again"):
+                checkpoint.Checkpoint(root)
+
+    def test_held_tensors_are_the_mappings_tensors_read_past_the_page_cache(self):
+        # A layer's experts are held before they are read one by one (hold): direct reads at a queue depth into
+        # memory of the checkpoint's own. Every held tensor is the one the shard's mapping gives, in dtype, shape
+        # and bits, across shards, a first tensor of a file and a last one that ends inside a block.
+        try:
+            import torch
+            from safetensors.torch import save_file
+        except ImportError:
+            self.skipTest("torch and safetensors")
+        import tempfile
+        checkpoint = template("checkpoint")
+        g = torch.Generator().manual_seed(5)
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            first = {"layers.0.experts.0.weight": torch.randint(0, 255, (33, 77), generator=g, dtype=torch.uint8),
+                     "layers.0.experts.0.scale": torch.randn(33, 5, generator=g).to(torch.bfloat16),
+                     "layers.0.experts.1.weight": torch.randn(4097, generator=g).to(torch.float8_e4m3fn),
+                     "layers.0.experts.1.global": torch.tensor(0.25),
+                     "layers.0.other.weight": torch.randn(9000, generator=g)}
+            second = {"layers.0.experts.2.words": torch.randint(-9, 9, (3, 1), generator=g, dtype=torch.int32),
+                      "layers.1.experts.0.weight": torch.randn(7, 3, generator=g, dtype=torch.float64)}
+            save_file(first, str(root / "model-00001-of-00002.safetensors"))
+            save_file(second, str(root / "model-00002-of-00002.safetensors"))
+            ck = checkpoint.Checkpoint(root)
+            mapped = {name: ck.get(name, "cpu") for name in ck.names()}
+            held = [name for name in ck.names() if name.startswith("layers.0.experts.")]
+            for _ in range(2):   # a second hold reuses the memory of the first
+                self.assertEqual(ck.hold("layers.0.experts."), sum(ck.nbytes(name) for name in held))
+                self.assertEqual(sorted(ck._held), sorted(held))
+                for name, want in mapped.items():
+                    found = ck.get(name, "cpu")   # held or not, the same tensor
+                    self.assertEqual((found.dtype, tuple(found.shape)), (want.dtype, tuple(want.shape)), name)
+                    self.assertEqual(found.contiguous().view(-1).view(torch.uint8).tolist()
+                                     if found.dim() else found.item(),
+                                     want.contiguous().view(-1).view(torch.uint8).tolist() if want.dim() else want.item(),
+                                     name)
+                ck.release()
+                self.assertEqual(ck._held, {})
+            self.assertEqual(ck.hold("layers.9."), 0)   # nothing of that name: the mappings serve
+            ck.close()
+            # Tensors read in place keep the files mapped, and Windows deletes no mapped file.
+            del mapped, found, want
+            import gc
+            gc.collect()
+
+    def test_matrices_are_read_as_stored_with_compressed_scales_decoded(self):
+        # MXFP8 (FP8 codes with one exponent byte per 32 inputs of a row) goes to the projections slot as mxfp8, FP8
+        # in other blocks is read and re-encoded for a drafter, and NVFP4 whose scales the checkpoint keeps CSF-compressed (a base byte
+        # a row, 4-bit codes above it, exception words) comes with its E4M3 scale bytes again.
+        try:
+            import torch
+            from safetensors.torch import save_file
+        except ImportError:
+            self.skipTest("torch and safetensors")
+        import tempfile
+        checkpoint = template("checkpoint")
+        base = torch.arange(16, dtype=torch.uint8) + 0x30
+        packed = torch.full((16, 1), 1 | (2 << 4), dtype=torch.uint8)       # two groups a row: codes 1 and 2
+        fixed = torch.cat([base.view(1, 16), packed.view(1, 16)], dim=1)
+        words = torch.tensor([(3 * 2 + 1) | (0x77 << 24)], dtype=torch.int32)   # row 3, group 1 is 0x77
+        with tempfile.TemporaryDirectory() as folder:
+            save_file({"mx.weight": torch.zeros(4, 64).to(torch.float8_e4m3fn),
+                       "mx.weight_scale": torch.full((4, 2), 127, dtype=torch.uint8),
+                       "wide.weight": torch.zeros(256, 256).to(torch.float8_e4m3fn),
+                       "wide.weight_scale": torch.ones(2, 2),
+                       "csf.weight": torch.zeros(16, 16, dtype=torch.uint8),
+                       "csf.weight_scale.nvfp4_csf_fixed": fixed,
+                       "csf.weight_scale.nvfp4_csf_exceptions": words,
+                       "csf.weight_scale_2": torch.tensor(0.5)}, str(Path(folder) / "model.safetensors"))
+            ck = checkpoint.Checkpoint(Path(folder))
+            matrices = checkpoint.Matrices(ck, None, {}, "cpu")
+            self.assertEqual([matrices.format(name) for name in ("mx", "wide", "csf")],
+                             ["mxfp8", "fp8:block", "nvfp4"])
+            kind, stored = matrices.stored("mx")
+            self.assertEqual((kind, tuple(stored["weight"].shape), tuple(stored["scale"].shape)),
+                             ("mxfp8", (4, 64), (4, 2)))
+            kind, stacked = matrices.stacked(["mx", "mx"])
+            self.assertEqual((kind, tuple(stacked["scale"].shape)), ("mxfp8", (8, 2)))
+            # FP8 in 128 x 128 blocks: read with its multipliers and handed to the projections slot as stored (it
+            # loads fp8:block on fp8-block-rows), refused by name by a slot whose formats leave it out, re-encoded
+            # where only a drafter reads it
+            kind, stored = matrices.stored("wide")
+            self.assertEqual((kind, stored["block"], tuple(stored["scale"].shape)), ("fp8:block", (128, 128), (2, 2)))
+
+            class Slot:
+                formats = ("bf16", "fp8:channel", "fp8:block")
+
+                def load(self, tensors, fmt, role=None, encode=None):
+                    return fmt, tensors
+            matrices.proj = Slot()
+            fmt, tensors = matrices.load(["wide"], "draft")
+            self.assertEqual((fmt, tensors["block"]), ("fp8:block", (128, 128)))
+            class Narrow(Slot):
+                formats = ("bf16", "fp8:channel")
+            matrices.proj = Narrow()
+            with self.assertRaisesRegex(ValueError, "FP8 in blocks of"):
+                matrices.load(["wide"], "draft")
+            matrices.proj = None
+            kind, encoded = matrices.reformat("wide", "nvfp4")
+            self.assertEqual((kind, tuple(encoded["weight"].shape), tuple(encoded["scale"].shape)),
+                             ("nvfp4", (256, 128), (256, 16)))
+            self.assertEqual(matrices.reformat("wide", "bf16")[1]["weight"].dtype, torch.bfloat16)
+            kind, stored = matrices.stored("csf")
+            scales = stored["scale"].view(torch.uint8)
+            want = torch.stack([base + 1, base + 2], dim=1)
+            want[3, 1] = 0x77
+            self.assertEqual((kind, stored["scale"].dtype), ("nvfp4", torch.float8_e4m3fn))
+            self.assertTrue(torch.equal(scales, want))
+            self.assertEqual(float(stored["global_scale"]), 2.0)   # ModelOpt's multiplier, as crit's divisor
+            ck.close()
+            # Tensors read in place keep the file mapped, and Windows deletes no mapped file.
+            del matrices, stored, stacked, encoded, scales, tensors
+            import gc
+            gc.collect()
+
+    def test_expert_stacks_under_a_layouts_names_read_as_stored(self):
+        # A checkpoint that names its tensors its own way (the layout's `names`) and stores its experts as two stacks:
+        # NVFP4 whose factor is an amax over a denominator, one amax an expert, with each gate row beside its up row;
+        # and MXFP8. Each expert reaches the slot as stored, gate rows then up rows, and decodes to the values the
+        # checkpoint's reference decodes it to (E2M1 codes x E4M3 scale x amax / denominator, rows de-interleaved).
+        try:
+            import torch
+            from safetensors.torch import save_file
+        except ImportError:
+            self.skipTest("torch and safetensors")
+        import tempfile
+        checkpoint = template("checkpoint")
+        g = torch.Generator().manual_seed(7)
+        experts, inter, hidden = 3, 16, 64
+        codes = torch.randint(0, 256, (experts, 2 * inter, hidden // 2), dtype=torch.uint8, generator=g)
+        scale = (torch.rand(experts, 2 * inter, hidden // 16, generator=g) * 2 + 0.25).to(torch.float8_e4m3fn)
+        amax = torch.rand(experts, generator=g) + 0.5
+        denominator = torch.tensor([3.0])
+        down_codes = torch.randint(0, 256, (experts, hidden, inter // 2), dtype=torch.uint8, generator=g)
+        down_scale = torch.ones(experts, hidden, 1).to(torch.float8_e4m3fn)
+        mx = (torch.randn(experts, 2 * inter, hidden, generator=g)).to(torch.float8_e4m3fn)
+        mx_scale = torch.randint(120, 130, (experts, 2 * inter, hidden // 32), dtype=torch.uint8, generator=g)
+        names = [[r"experts\.w13_", "experts.gate_up_proj."], [r"experts\.w2_", "experts.down_proj."]]
+        e2m1 = torch.tensor((0.0, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0, 6.0, -0.0, -0.5, -1.0, -1.5, -2.0, -3.0, -4.0, -6.0))
+
+        def reference(weight, block_scale, factor):   # the reference's decode, then its Interleave(dim=1)
+            pairs = torch.stack((e2m1[weight.long() & 0xF], e2m1[weight.long() >> 4]), dim=-1)
+            values = pairs.view(*block_scale.shape, 16) * block_scale.float()[..., None] * factor
+            values = values.reshape(weight.shape[0], -1)
+            return values.reshape(values.shape[0] // 2, 2, -1).transpose(0, 1).reshape(values.shape)
+
+        with tempfile.TemporaryDirectory() as folder:
+            save_file({"l0.experts.w13_weight": codes, "l0.experts.w13_weight_scale": scale,
+                       "l0.experts.w13_weight_amax": amax, "l0.experts.w13_weight_outer_scale_denominator": denominator,
+                       "l0.experts.w2_weight": down_codes, "l0.experts.w2_weight_scale": down_scale,
+                       "l0.experts.w2_weight_amax": amax.clone(),
+                       "l0.experts.w2_weight_outer_scale_denominator": denominator.clone(),
+                       "l1.experts.w13_weight": mx, "l1.experts.w13_weight_scale": mx_scale,
+                       "l1.experts.w2_weight": torch.zeros(experts, hidden, inter * 8).to(torch.float8_e4m3fn),
+                       "l1.experts.w2_weight_scale": torch.full((experts, hidden, inter * 8 // 32), 127,
+                                                                dtype=torch.uint8)},
+                      str(Path(folder) / "model.safetensors"))
+            ck = checkpoint.Checkpoint(Path(folder), names)
+            self.assertIn("l0.experts.gate_up_proj.weight_amax", ck)
+            self.assertEqual(ck.stored_names["l0.experts.gate_up_proj.weight"], "l0.experts.w13_weight")
+            matrices = checkpoint.Matrices(ck, None, {}, "cpu")
+            self.assertEqual([matrices.format(f"l{i}.experts.gate_up_proj") for i in (0, 1)], ["nvfp4", "mxfp8"])
+            for e in range(experts):
+                fmt, gate_up, down = matrices.stacked_expert("l0.experts.gate_up_proj", "l0.experts.down_proj", e,
+                                                             interleaved=True)
+                self.assertEqual((fmt, tuple(gate_up["weight"].shape)), ("nvfp4", (2 * inter, hidden // 2)))
+                self.assertAlmostEqual(float(gate_up["global_scale"]), float(denominator / amax[e]), places=6)
+                # crit's convention: code x scale / global_scale (a divisor), the rows as they reach the slot
+                w, sc = gate_up["weight"].long(), gate_up["scale"].float()
+                pairs = torch.stack((e2m1[w & 0xF], e2m1[w >> 4]), dim=-1).view(*sc.shape, 16)
+                decoded = (pairs * sc[..., None] / gate_up["global_scale"]).reshape(2 * inter, hidden)
+                want = reference(codes[e], scale[e], float(amax[e] / denominator))
+                self.assertTrue(torch.allclose(decoded, want, rtol=1e-6, atol=1e-6), e)
+                fmt, gate_up, down = matrices.stacked_expert("l1.experts.gate_up_proj", "l1.experts.down_proj", e,
+                                                          interleaved=True)
+                self.assertEqual(fmt, "mxfp8")
+                self.assertTrue(torch.equal(gate_up["weight"].view(torch.uint8),
+                                            torch.cat([mx[e, 0::2], mx[e, 1::2]]).view(torch.uint8)))
+                self.assertTrue(torch.equal(gate_up["scale"], torch.cat([mx_scale[e, 0::2], mx_scale[e, 1::2]])))
+            ck.close()
+            del matrices, gate_up, down
+            import gc
+            gc.collect()
+
+
+class _Batch:
+    """A step's rows: `lengths`, each a decode row unless its index is in `prompts`."""
+
+    def __init__(self, lengths, prompts=()):
+        self.round, self.rows, self._prompts = False, len(lengths), set(prompts)
+        self.starts = [0]
+        for n in lengths:
+            self.starts.append(self.starts[-1] + n)
+        self.tokens = self.starts[-1]
+
+    def prompt_row(self, r):
+        return r in self._prompts
+
+
+class _Projections:
+    def facts(self):
+        return {"row_invariance": {"rows": 8}}
+
+
+class RowGroupTests(PluginTestCase):
+    def test_prompt_chunks_go_alone_and_decode_rows_in_calls_of_invariant_rows(self):
+        rows = template("rows")
+        groups = rows.RowGroups(_Projections())
+        self.assertEqual(groups.decode_rows, 8)
+        # ten decode rows, a prompt chunk of 5, two decode rows (StepLayout puts decode rows first; this mixes them)
+        found = groups.of(_Batch([1] * 10 + [5] + [1] * 2, prompts={10}))
+        self.assertEqual(found, [(0, 8, False), (8, 10, False), (10, 15, True), (15, 17, False)])
+        self.assertEqual(groups.rows(17), [(0, 8, False), (8, 16, False), (16, 17, False)])
+
+    def test_a_one_token_prompt_chunk_is_a_prompt_row_and_a_verify_window_decode_rows(self):
+        # A prompt-cache hit leaves a one-token remainder: a prefill row, multiplied alone with the prompt rows'
+        # arithmetic (it was a decode row by its length, and a repeated request diverged after ~30 tokens). A verify
+        # window outside a captured round is decode tokens, cut into calls of decode_rows as the round cuts its
+        # columns, not a prompt chunk.
+        groups = template("rows").RowGroups(_Projections())
+        self.assertEqual(groups.of(_Batch([1, 1, 1], prompts={1})), [(0, 1, False), (1, 2, True), (2, 3, False)])
+        self.assertEqual(groups.of(_Batch([1, 12, 3, 40], prompts={3})),
+                         [(0, 8, False), (8, 16, False), (16, 56, True)])
+
+    def test_a_steps_prompt_chunks_are_its_prefill_rows_however_short(self):
+        # The plugins read a row's phase from the batch: a 3-token chunk and a one-token row decode_via_prompt names
+        # (the model builds it a prefill row) are prompt rows, so a short chunk keeps the bits of the same rows in a
+        # longer one.
+        from crit_plugins import StepBatch
+        from crit_plugins.device import DECODE, PREFILL
+        groups = template("rows").RowGroups(_Projections())
+        batch = StepBatch.build([("a", 9, 1, DECODE), ("b", 0, 3, PREFILL), ("c", 4, 1, PREFILL), ("d", 0, 40, PREFILL)],
+                                "cpu")
+        self.assertEqual(batch.prompts, {1, 2, 3})
+        self.assertEqual(groups.of(batch), [(0, 1, False), (1, 4, True), (4, 5, True), (5, 45, True)])
+
+
+    def test_the_form_a_norm_is_asked_for_is_the_one_every_call_of_a_matrix_reads(self):
+        # The projections plugin says what a call of that many rows reads (activation_form); the norm before the
+        # product is asked for it only when the norms plugin writes it and all the step's calls of a matrix agree.
+        rows, blocks = template("rows"), template("blocks")
+
+        class Asked(_Projections):
+            def activation_form(self, matrix, count, prompt):
+                return matrix.get("prompt" if prompt else "decode")
+
+        groups = rows.RowGroups(Asked())
+        decode, mixed = [(0, 8, False), (8, 9, False)], [(0, 8, False), (8, 40, True)]
+        both, one = {"decode": "fp8_rows", "prompt": "fp8_rows"}, {"decode": "fp8_rows"}
+        self.assertEqual(groups.form([both], mixed, ("fp8_rows",)), "fp8_rows")
+        self.assertEqual(groups.form([one], decode, ("fp8_rows",)), "fp8_rows")
+        self.assertIsNone(groups.form([one], mixed, ("fp8_rows",)))        # its prompt rows read the rows as they are
+        self.assertEqual(groups.form([one, both], mixed, ("fp8_rows",)), "fp8_rows")   # the first matrix that reads one
+        self.assertIsNone(groups.form([both], decode, ()))                 # the norms plugin writes none
+        self.assertIsNone(groups.form([both], decode, ("nvfp4",)))
+        self.assertIsNone(rows.RowGroups(_Projections()).form([both], decode, ("fp8_rows",)))   # no activation_form
+
+        class Model:
+            quantize_forms = ("fp8_rows",)
+
+        class Batch:
+            positions_t, round = None, True
+
+        model = Model()
+        model.rows = groups
+        ctx = blocks.Context(model, Batch(), decode, None)
+        self.assertEqual(ctx.quantize(one), {"quantize": "fp8_rows"})
+        self.assertEqual(ctx.quantize({}), {})
+        self.assertEqual(ctx.quantize(), {})
+        model.quantize_forms = ()
+        self.assertEqual(blocks.Context(model, Batch(), decode, None).quantize(one), {})
+
+    def test_a_calls_rows_keep_what_they_carry(self):
+        import torch
+        from crit_plugins import quantized
+        seen = []
+
+        class Carried(_Projections):
+            def matmul(self, x, matrix, out_dtype=None, prompt=False):
+                seen.append((quantized.carried(x, "fp8_rows"), prompt))
+                return x
+
+        x = quantized.attach(torch.randn(12, 4), "fp8_rows", (torch.randn(12, 4), torch.rand(12)))
+        groups = template("rows").RowGroups(Carried())
+        groups.matmul(x, None, [(0, 8, False), (8, 12, True)])
+        self.assertEqual([(tuple(found[0].shape), prompt) for found, prompt in seen], [((8, 4), False), ((4, 4), True)])
+        self.assertTrue(torch.equal(seen[1][0][1], x.quantized["fp8_rows"][1][8:12]))
+
+
+class DevicePlanTests(PluginTestCase):
+    def test_the_plan_prices_each_matrix_at_the_bytes_the_projections_slot_holds_it_in(self):
+        # Gemma 4's NVFP4 checkpoint keeps attention and the head in BF16, which quality mode speed holds in FP8: the
+        # plan counted them at their stored bytes, and the tied head (a matrix of its own beside the embedding table,
+        # which the plan may put off the device) not at all.
+        from types import SimpleNamespace
+        model = template("model")
+        shapes = {"model.layers.0.self_attn.q_proj.weight": (64, 32), "model.layers.0.mlp.down_proj.weight": (32, 64),
+                  "model.layers.0.mlp.experts.0.down_proj.weight": (32, 64), "model.embed_tokens.weight": (100, 32)}
+        formats = {"model.layers.0.self_attn.q_proj": "bf16", "model.layers.0.mlp.down_proj": "nvfp4",
+                   "model.layers.0.mlp.experts.0.down_proj": "bf16", "model.embed_tokens": "bf16"}
+        asked = []
+
+        def held(fmt, rows, columns, stored, role=None):   # a slot that holds 16-bit matrices in half their bytes
+            asked.append((rows, columns, role))
+            return stored // 2
+        engine = object.__new__(model.ComposedModel)
+        engine.ck = type("Ck", (), {"shape": lambda self, n: shapes[n], "names": lambda self: list(shapes),
+                                    "nbytes": lambda self, n: 999, "__contains__": lambda self, n: n in shapes})()
+        engine.matrices = SimpleNamespace(has=lambda b: b in formats, format=lambda b: formats[b])
+        engine.parts, engine.mtp, engine.head_rows = {"projections": SimpleNamespace(held_bytes=held)}, False, 96
+        tensors = {name: 999 for name in shapes if "embed" not in name}
+        engine._held_bytes(tensors, "model.embed_tokens", True, ("model.layers.0.mlp.experts",))
+        self.assertEqual(tensors, {"model.layers.0.self_attn.q_proj.weight": 64 * 32,   # 16-bit: held bytes
+                                   "model.layers.0.mlp.down_proj.weight": 999,          # quantized: as stored
+                                   "model.layers.0.mlp.experts.0.down_proj.weight": 999,   # the experts slot's
+                                   "head": 96 * 32})                                    # the tied head's rows
+        self.assertEqual(asked, [(64, 32, None), (96, 32, "head")])
+        # A slot without held_bytes holds every matrix as stored; the tied head is still a copy of its own.
+        engine.parts = {"projections": SimpleNamespace()}
+        tensors = {"model.layers.0.self_attn.q_proj.weight": 999}
+        engine._held_bytes(tensors, "model.embed_tokens", True, ())
+        self.assertEqual(tensors, {"model.layers.0.self_attn.q_proj.weight": 999, "head": 96 * 32 * 2})
+
+
+class LogitTests(PluginTestCase):
+    def test_capped_logits_keep_their_bits_in_one_fp32_copy(self):
+        # A score's slice of a 262,144-token vocabulary held three FP32 copies of its logits with the cap (12 bytes a
+        # logit, measured: 384 MiB at 128 rows), two without; the cap now takes no copy of its own.
+        from types import SimpleNamespace
+        import torch
+        model = template("model")
+        engine = object.__new__(model.ComposedModel)
+        head = torch.randn(40, 8, generator=torch.Generator().manual_seed(1))
+        engine.torch, engine.head, engine.vocabulary, engine.softcap = torch, head, 37, 30.0
+        engine.rows = SimpleNamespace(rows=lambda n: None, matmul=lambda h, m, groups: (h @ m.T).to(torch.bfloat16))
+        h = torch.randn(5, 8, generator=torch.Generator().manual_seed(2)) * 40
+        want = (h @ head.T).to(torch.bfloat16).float()[..., :37]
+        got = engine._logits_rows(h)
+        self.assertTrue(torch.equal(got, torch.tanh(want / 30.0) * 30.0))
+        self.assertEqual(got.dtype, torch.float32)
+
+    def test_a_shortlist_scores_its_rows_alone_and_the_rest_at_minus_infinity(self):
+        # head_vocab / draft_vocab: the head's rows of the shortlist's ids multiplied alone, scattered back to the
+        # vocabulary (-inf off it); the cap first; a prompt's scores (full) and a draft without one keep the full head.
+        from types import SimpleNamespace
+        import torch
+        model = template("model")
+        shortlist = template("shortlist")
+        engine = object.__new__(model.ComposedModel)
+        head = torch.randn(40, 8, generator=torch.Generator().manual_seed(1))
+        ids = [0, 3, 4, 36]
+        engine.torch, engine.head, engine.draft_matrix, engine.vocabulary, engine.softcap = torch, head, head, 37, 30.0
+        engine.rows = SimpleNamespace(rows=lambda n: None, matmul=lambda h, m, groups: (h @ m.T).to(torch.bfloat16))
+        engine.head_shortlist = shortlist.Shortlist(torch, ids, head[ids], 37, "cpu")
+        h = torch.randn(5, 8, generator=torch.Generator().manual_seed(2)) * 40
+        full = torch.tanh((h @ head.T).to(torch.bfloat16).float()[..., :37] / 30.0) * 30.0
+        got = engine._logits_rows(h)
+        self.assertEqual(tuple(got.shape), (5, 37))
+        self.assertTrue(torch.equal(got[:, ids], full[:, ids]))
+        off = [i for i in range(37) if i not in ids]
+        self.assertTrue(torch.isneginf(got[:, off]).all())
+        self.assertTrue(torch.equal(engine._logits_rows(h, full=True), full))
+        self.assertTrue(torch.equal(engine._logits_rows(h, draft=True), full))   # no draft shortlist
+        engine.draft_shortlist = engine.head_shortlist
+        self.assertTrue(torch.equal(engine.raw_logits(h)[:, ids], (h @ head[ids].T).to(torch.bfloat16).float()))
+
+    def test_a_target_shortlist_is_relaxed_only_and_a_draft_shortlist_needs_a_draft_head(self):
+        model = template("model")
+        engine = object.__new__(model.ComposedModel)
+        engine.mtp, engine.draft_block = False, None
+        relaxed = {"decode": "repeatable", "prompt": "repeatable"}
+        self.assertEqual(engine._shortlists_asked({"head_vocab": 0, "draft_vocab": 0}, None), {})
+        self.assertEqual(engine._shortlists_asked({"head_vocab": 32768}, relaxed), {"head_vocab": 32768})
+        for asked in (None, {"decode": "row-exact", "prompt": "exact"}, {"decode": "repeatable", "prompt": "exact"}):
+            with self.assertRaisesRegex(ValueError, "relaxed"):
+                engine._shortlists_asked({"head_vocab": 32768}, asked)
+        with self.assertRaisesRegex(ValueError, "no MTP layer"):
+            engine._shortlists_asked({"draft_vocab": 16384}, None)
+        engine.mtp = True
+        self.assertEqual(engine._shortlists_asked({"draft_vocab": 16384}, None), {"draft_vocab": 16384})
+
+    def test_shortlist_rows_keep_the_special_tokens_then_the_most_counted(self):
+        import json
+        import tempfile
+        shortlist = template("shortlist")
+        rows = shortlist.shortlist_rows(1000, 5, {7: 3, 9: 3, 2: 1, 500: 9}, required=(999,))
+        self.assertEqual(len(rows), 128)                       # whole row tiles
+        self.assertEqual(rows, sorted(rows))
+        self.assertTrue({999, 500, 7, 9, 2} <= set(rows))
+        self.assertEqual(rows[:4], [0, 1, 2, 3])              # the rest: the lowest ids
+        self.assertEqual(shortlist.shortlist_rows(100, 5000), list(range(100)))
+        ranked = shortlist.shortlist_rows(300, 128, {i: 300 - i for i in range(150, 300)})
+        self.assertEqual(ranked, list(range(150, 278)))       # the most counted, ascending
+        with self.assertRaises(ValueError):
+            shortlist.shortlist_rows(1000, 128, required=range(200))
+        with tempfile.TemporaryDirectory() as folder:
+            path = f"{folder}/counts.json"
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"counts": [0, 4, 0, 2, 9]}, f)
+            self.assertEqual(shortlist.read_counts(path, 4), {1: 4, 3: 2})
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"7": 1, "2": 5}, f)
+            self.assertEqual(shortlist.read_counts(path, 10), {7: 1, 2: 5})
+            with open(f"{folder}/tokenizer.json", "w", encoding="utf-8") as f:
+                json.dump({"added_tokens": [{"id": 5, "special": True}, {"id": 6, "special": False}]}, f)
+            with open(f"{folder}/tokenizer_config.json", "w", encoding="utf-8") as f:
+                json.dump({"added_tokens_decoder": {"11": {"special": True}, "12": {"special": False}}}, f)
+            with open(f"{folder}/generation_config.json", "w", encoding="utf-8") as f:
+                json.dump({"eos_token_id": [8, 9]}, f)
+            self.assertEqual(shortlist.special_ids(folder, {"eos_token_id": 1}), {1, 5, 8, 9, 11})
+
+    def test_a_scores_slice_of_logits_is_sized_by_its_bytes(self):
+        # Two FP32 copies a logit at a slice's peak: 128 rows up to a 131,072-token vocabulary, 64 at 262,144.
+        model = template("model")
+        engine = object.__new__(model.ComposedModel)
+        for vocabulary, rows in ((32000, 128), (131072, 128), (151936, 110), (262144, 64), (10 ** 9, 1)):
+            engine.vocabulary = vocabulary
+            self.assertEqual(engine.score_slice(), rows, vocabulary)
+            self.assertLessEqual(rows * vocabulary * 8, max(model.SCORE_BYTES, vocabulary * 8))
+
+
+class PromptCacheTrimTests(PluginTestCase):
+    def test_kept_sequences_are_priced_against_a_full_pool_and_never_a_ring(self):
+        # A model whose first KV pool is a sliding window's ring: an 8k kept prompt counted 512 pages against the
+        # ring pool's 270 and was evicted as soon as it was kept (every follow-up prefilled whole).
+        from types import SimpleNamespace
+        model = template("model")
+        engine = object.__new__(model.ComposedModel)
+        evicted = []
+        engine.cache = SimpleNamespace(kept={"a": SimpleNamespace(tokens=list(range(8192)))},
+                                       evict=lambda: evicted.append(engine.cache.kept.popitem()))
+        engine.reservations = SimpleNamespace(reserved=0)
+        engine.pool = SimpleNamespace(page=16, pages=270, sliding=1024)
+        engine._trim()
+        self.assertEqual(evicted, [])                    # all pools rings: the pools evict when short (on_exhausted)
+        engine.pool = SimpleNamespace(page=16, pages=270, sliding=0)
+        engine._trim()
+        self.assertEqual(len(evicted), 1)                # a full pool of 270 pages cannot hold its 512
+
+
+class ExactnessTests(PluginTestCase):
+    """The model states the level of its own blocks' arithmetic (exactness()), the lowest a block states, None where
+    only element-wise glue is its own; and a strict engine (rows_alone) takes each block's strict path."""
+
+    def test_the_model_states_the_lowest_level_its_blocks_state(self):
+        from types import SimpleNamespace
+        model = template("model").ComposedModel.__new__(template("model").ComposedModel)
+
+        def block(decode, prompt):
+            return SimpleNamespace(exactness=lambda: {"decode": decode, "prompt": prompt})
+        glue = SimpleNamespace()   # a block without exactness(): element-wise glue, the slots' rows
+        model.residual = glue
+        model.decoder = [SimpleNamespace(mixer=glue, ffn=glue, before=[])]
+        self.assertEqual(model.exactness(), {"decode": None, "prompt": None})
+        model.decoder = [SimpleNamespace(mixer=block("row-exact", "exact"), ffn=glue, before=[]),
+                         SimpleNamespace(mixer=block("row-exact", "repeatable"), ffn=block(None, None),
+                                         before=[block("declared", "declared")])]
+        self.assertEqual(model.exactness(), {"decode": "row-exact", "prompt": "repeatable"})
+        model.residual = block("repeatable", None)
+        self.assertEqual(model.exactness(), {"decode": "repeatable", "prompt": "repeatable"})
+
+    def test_every_library_block_states_its_levels_or_is_named_glue(self):
+        # Each block and residual of crit's library techniques, and the core's transformers fallback, either states its
+        # levels (exactness()) or is named in blocks.GLUE, one or the other; drafters are exempt (their rows are drafts).
+        from crit.models import mounted
+        techniques = HERE.parents[1] / "techniques"
+        if not techniques.is_dir():   # an engine's copy of the core: the library's techniques are not beside it
+            self.skipTest("the library's techniques are not beside this core (models/techniques)")
+        glue, seen = template("blocks").GLUE, set()
+        for entry in sorted(techniques.glob("*/*/entry.json")):
+            spec = json.loads(entry.read_text(encoding="utf-8"))
+            module = mounted(spec["source"])
+            for kind in ("blocks", "residuals"):
+                for name in spec["provides"].get(kind, ()):
+                    with self.subTest(technique=spec["id"], block=name):
+                        states = callable(getattr(getattr(module, kind.upper())[name], "exactness", None))
+                        self.assertNotEqual(states, name in glue,
+                                            f"{name} {'states its levels and is' if states else 'neither states its levels nor is'} "
+                                            f"named in blocks.GLUE")
+                        seen.add(name)
+        self.assertTrue(callable(template("fallback").TransformersBlock.exactness))
+        self.assertEqual(glue - seen, set(), "blocks.GLUE names a block no library technique provides")
+
+    def test_the_transformers_block_calls_its_module_a_row_at_a_time_where_the_engine_is_strict(self):
+        try:
+            import torch
+        except ImportError:
+            self.skipTest("needs torch")
+        from types import SimpleNamespace
+        fallback = template("fallback")
+        block = fallback.TransformersBlock.__new__(fallback.TransformersBlock)
+        calls = []
+
+        def module(rows):
+            calls.append(rows.shape[1])
+            return (rows * 2,)
+        block.module, h = module, torch.randn(5, 4)
+        for rows_alone, levels, shapes in ((True, ("row-exact", "exact"), [1] * 5), (False, ("repeatable",) * 2, [5])):
+            with self.subTest(rows_alone=rows_alone):
+                calls.clear()
+                block.m = SimpleNamespace(torch=torch, rows_alone=rows_alone)
+                self.assertEqual(block.exactness(), dict(zip(("decode", "prompt"), levels)))
+                self.assertTrue(torch.equal(block.forward(h, None), (h.bfloat16() * 2).to(h.dtype)))
+                self.assertEqual(calls, shapes)
+
+
+if __name__ == "__main__":
+    sys.exit(unittest.main())
