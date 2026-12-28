@@ -1,0 +1,208 @@
+{
+  "decisions": [
+    {
+      "choice": {
+        "a": 1.458e-06,
+        "b": 1.202e-09,
+        "c": 0.1016,
+        "chunk": 2048,
+        "m": 426000.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "chosen": true,
+        "chunk": 4096,
+        "context": 200000,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 3072,
+        "kinds": [
+          "full_attention",
+          "linear_attention",
+          "other"
+        ],
+        "kv": "fp8:row",
+        "layers": 124,
+        "options": {
+          "dory2-model": {
+            "mtp": true,
+            "width": 2
+          },
+          "quantized-projections": {
+            "head": "nvfp4",
+            "prompt": "nvfp4",
+            "trunk": "nvfp4"
+          }
+        },
+        "plugins": {
+          "attention": "partitioned-attention",
+          "drafter": "greedy-head-drafter",
+          "embeddings": "lookup-table-rows",
+          "kv_cache": "attention-state",
+          "model": "dory2-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "recurrence": "householder-recurrence",
+          "sampler": "token-constraints"
+        },
+        "vocabulary": 131072
+      },
+      "measurement": {
+        "peaks": [
+          [
+            512,
+            218103808
+          ],
+          [
+            2048,
+            643825664
+          ]
+        ],
+        "timings": [
+          [
+            512,
+            0,
+            0.10268701599852648
+          ],
+          [
+            2048,
+            0,
+            0.10965256100098486
+          ],
+          [
+            2048,
+            206112,
+            0.6169632050005021
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    },
+    {
+      "choice": 0,
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "device": "NVIDIA GeForce RTX 5090",
+        "mode": "sampled",
+        "tokens": [
+          3,
+          6,
+          9,
+          12
+        ]
+      },
+      "measurement": {
+        "rounds": [
+          [
+            12,
+            11.24285888671875,
+            11.510016123453775
+          ],
+          [
+            6,
+            10.028949101765951,
+            10.662623723347982
+          ],
+          [
+            3,
+            9.541461308797201,
+            9.942485173543295
+          ]
+        ]
+      },
+      "name": "read-ahead:sampled",
+      "plugin": "rounds"
+    },
+    {
+      "choice": {
+        "a": 0.0,
+        "b": 1.261e-09,
+        "c": 0.1054,
+        "chunk": 2048,
+        "m": 426000.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 3
+      },
+      "key": {
+        "chosen": true,
+        "chunk": 4096,
+        "context": 49152,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 3072,
+        "kinds": [
+          "full_attention",
+          "linear_attention",
+          "other"
+        ],
+        "kv": "fp8:row",
+        "layers": 124,
+        "options": {
+          "dory2-model": {
+            "mtp": true,
+            "width": 2
+          },
+          "quantized-projections": {
+            "head": "nvfp4",
+            "prompt": "nvfp4",
+            "trunk": "nvfp4"
+          }
+        },
+        "plugins": {
+          "attention": "partitioned-attention",
+          "drafter": "greedy-head-drafter",
+          "embeddings": "lookup-table-rows",
+          "kv_cache": "attention-state",
+          "model": "dory2-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "recurrence": "householder-recurrence",
+          "sampler": "token-constraints"
+        },
+        "vocabulary": 131072
+      },
+      "measurement": {
+        "peaks": [
+          [
+            512,
+            218103808
+          ],
+          [
+            2048,
+            643825664
+          ]
+        ],
+        "timings": [
+          [
+            512,
+            0,
+            0.10575296199749573
+          ],
+          [
+            2048,
+            0,
+            0.10717352999927243
+          ],
+          [
+            2048,
+            55264,
+            0.249851608001336
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    }
+  ],
+  "engine": "1141341c8cd19632d8ee2ec34f485cf03840560283670a54bf1df3cb9b0275fb",
+  "version": 1
+}

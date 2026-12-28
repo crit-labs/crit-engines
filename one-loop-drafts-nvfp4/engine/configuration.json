@@ -1,0 +1,63 @@
+{
+  "decisions": "decisions.json",
+  "exactness": {
+    "decode": "repeatable",
+    "prompt": "repeatable"
+  },
+  "plugins": {
+    "options": {
+      "dory2-model": {
+        "mtp": true,
+        "width": 2
+      },
+      "quantized-projections": {
+        "head": "nvfp4",
+        "prompt": "nvfp4",
+        "trunk": "nvfp4"
+      }
+    },
+    "use": {
+      "attention": "partitioned-attention",
+      "drafter": "greedy-head-drafter",
+      "embeddings": "lookup-table-rows",
+      "kv_cache": "attention-state",
+      "model": "dory2-model",
+      "norms": "fused-norms",
+      "placement": "device-placement",
+      "projections": "quantized-projections",
+      "recurrence": "householder-recurrence",
+      "sampler": "token-constraints"
+    }
+  },
+  "prompt_activations": {
+    "nvfp4": "stored"
+  },
+  "provenance": {
+    "vram_headroom_bytes": "user"
+  },
+  "quality_mode": "speed",
+  "re_encoding": {
+    "head": "nvfp4",
+    "trunk": "nvfp4 (every matrix stored in 16 bits, the looped ones once a pass with its conditioning folded in)"
+  },
+  "recon": {
+    "chat_template": {
+      "name": "default",
+      "sha256": "82753bef5cedc4932c1ed509b5c9a12be680fd86d1adb65bc3f7398d11c8eebc"
+    },
+    "sampling": {
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_p": 0.95
+    },
+    "stop_strings": [],
+    "stop_token_ids": [
+      2,
+      11
+    ],
+    "template_variables": {
+      "enable_thinking": false
+    }
+  },
+  "vram_headroom_bytes": 268435456
+}
