@@ -1,0 +1,236 @@
+{
+  "decisions": [
+    {
+      "choice": {
+        "a": 1.784e-05,
+        "b": 1.241e-09,
+        "c": 0.07418,
+        "f": 231400000.0,
+        "m": 1147000.0,
+        "r": 243000.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "chunk": 1024,
+        "context": 200000,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 5120,
+        "kinds": [
+          "full_attention",
+          "linear_attention"
+        ],
+        "kv": "fp8",
+        "layers": 64,
+        "options": {
+          "device-placement": {
+            "off_device": "tables."
+          },
+          "memory-table-rows": {
+            "host": true
+          },
+          "quantized-projections": {
+            "fp8_nvfp4": "gate_up,down,linear_out,head",
+            "prompt": "nvfp4"
+          },
+          "qwen3-5-model": {
+            "concurrency": 4,
+            "draft_folder": "/llm/sessions/2026-12-28-rebuild-qwen3-8-27b-engine/models/incoai-Qwen3.8-27B-DFlash2",
+            "draft_head": "shared",
+            "draft_vocab": 0,
+            "kv_margin": 2048,
+            "mtp": true,
+            "prefill_chunk": 1024,
+            "width": 7
+          },
+          "softmax-attention": {
+            "prompt_precision": "fp8-fp8"
+          }
+        },
+        "plugins": {
+          "attention": "softmax-attention",
+          "drafter": "greedy-head-drafter",
+          "embeddings": "memory-table-rows",
+          "kv_cache": "attention-state",
+          "model": "qwen3-5-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "recurrence": "sequential-recurrence",
+          "sampler": "token-constraints",
+          "verifier": "chain-verifier"
+        },
+        "vocabulary": 248320
+      },
+      "measurement": {
+        "peaks": [
+          [
+            256,
+            293601280
+          ],
+          [
+            1024,
+            480247808
+          ]
+        ],
+        "timings": [
+          [
+            256,
+            0,
+            0.07883123800002068
+          ],
+          [
+            1024,
+            0,
+            0.09375025700046535
+          ],
+          [
+            1024,
+            200992,
+            0.34926965500017104
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    },
+    {
+      "choice": 0,
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "device": "NVIDIA GeForce RTX 5090",
+        "mode": "sampled",
+        "tokens": [
+          8,
+          16,
+          24,
+          32
+        ]
+      },
+      "measurement": {
+        "rounds": [
+          [
+            32,
+            25.05395253499349,
+            25.788607279459637
+          ],
+          [
+            16,
+            17.65013376871745,
+            18.460447947184246
+          ],
+          [
+            8,
+            16.0369389851888,
+            16.183882395426433
+          ]
+        ]
+      },
+      "name": "read-ahead:sampled",
+      "plugin": "rounds"
+    },
+    {
+      "choice": {
+        "a": 2.137e-05,
+        "b": 1.214e-09,
+        "c": 0.07138,
+        "f": 231400000.0,
+        "m": 1147000.0,
+        "r": 243000.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 3
+      },
+      "key": {
+        "chunk": 1024,
+        "context": 49152,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 5120,
+        "kinds": [
+          "full_attention",
+          "linear_attention"
+        ],
+        "kv": "fp8",
+        "layers": 64,
+        "options": {
+          "device-placement": {
+            "off_device": "tables."
+          },
+          "memory-table-rows": {
+            "host": true
+          },
+          "quantized-projections": {
+            "fp8_nvfp4": "gate_up,down,linear_out,head",
+            "prompt": "nvfp4"
+          },
+          "qwen3-5-model": {
+            "concurrency": 4,
+            "draft_folder": "/llm/sessions/2026-12-28-rebuild-qwen3-8-27b-engine/models/incoai-Qwen3.8-27B-DFlash2",
+            "draft_head": "shared",
+            "draft_vocab": 0,
+            "kv_margin": 2048,
+            "mtp": true,
+            "prefill_chunk": 1024,
+            "width": 7
+          },
+          "softmax-attention": {
+            "prompt_precision": "fp8-fp8"
+          }
+        },
+        "plugins": {
+          "attention": "softmax-attention",
+          "drafter": "greedy-head-drafter",
+          "embeddings": "memory-table-rows",
+          "kv_cache": "attention-state",
+          "model": "qwen3-5-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "recurrence": "sequential-recurrence",
+          "sampler": "token-constraints",
+          "verifier": "chain-verifier"
+        },
+        "vocabulary": 248320
+      },
+      "measurement": {
+        "peaks": [
+          [
+            256,
+            293601280
+          ],
+          [
+            1024,
+            480247808
+          ]
+        ],
+        "timings": [
+          [
+            256,
+            0,
+            0.0769333820007887
+          ],
+          [
+            1024,
+            0,
+            0.09453745799964963
+          ],
+          [
+            1024,
+            50144,
+            0.15687566500037065
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    }
+  ],
+  "engine": "7edb5cee025d0b44040ce1ea38591eb57eea9a4668da78069cc73c58be73010f",
+  "version": 1
+}

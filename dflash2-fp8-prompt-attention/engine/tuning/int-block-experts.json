@@ -1,0 +1,126 @@
+{
+ "schema": "crit-kernel-tuning-v1",
+ "kernel": "int-block-experts",
+ "structures": {
+  "gemm-native": {
+   "configs": [
+    {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "SPLIT": 0,
+     "STAGES": 4,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "SPLIT": 0,
+     "STAGES": 5,
+     "TM": 128,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "SPLIT": 0,
+     "STAGES": 2,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 2
+    },
+    {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "SPLIT": 2,
+     "STAGES": 2,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 2
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "N": 34816,
+      "K": 5120
+     },
+     "rows": [
+      1,
+      128
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "N": 34816,
+      "K": 5120
+     },
+     "rows": [
+      129,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "N": 5120,
+      "K": 17408
+     },
+     "rows": [
+      1,
+      128
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "N": 5120,
+      "K": 17408
+     },
+     "rows": [
+      129,
+      1024
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "N": 5120,
+      "K": 17408
+     },
+     "rows": [
+      1025,
+      4096
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "N": 5120,
+      "K": 17408
+     },
+     "rows": [
+      4097,
+      1048576
+     ],
+     "config": 2
+    }
+   ]
+  }
+ },
+ "source": "4987889411165bde3c859745710faee41148a93704f7e03cfbb4bce2b02adfaf",
+ "device": "NVIDIA GeForce RTX 5090",
+ "capability": "12.0",
+ "date": "2026-12-28"
+}
