@@ -1,0 +1,236 @@
+{
+  "decisions": [
+    {
+      "choice": {
+        "a": 0.0,
+        "b": 8.707e-10,
+        "c": 0.1268,
+        "chunk": 1024,
+        "m": 397300.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "chosen": true,
+        "chunk": 1024,
+        "context": 200000,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 2304,
+        "kinds": [
+          "full_attention",
+          "sliding_attention"
+        ],
+        "kv": "fp8:row",
+        "layers": 48,
+        "options": {
+          "grouped-experts": {
+            "prompt_arithmetic": "same"
+          },
+          "inkling2-loop-model": {
+            "context": 200000,
+            "mtp": true,
+            "width": 4
+          },
+          "quantized-projections": {
+            "head": "nvfp4",
+            "trunk_keep": "router,shared_gate,index_qk,o"
+          },
+          "sequential-recurrence": {
+            "elastic": true
+          },
+          "topk-router": {
+            "renormalize": true,
+            "scaling": 8.0,
+            "score_before_selection": true,
+            "scoring": "sigmoid"
+          }
+        },
+        "plugins": {
+          "attention": "softmax-attention",
+          "drafter": "greedy-head-drafter",
+          "embeddings": "lookup-table-rows",
+          "expert_source": "expert-tensors",
+          "experts": "grouped-experts",
+          "kv_cache": "attention-state",
+          "model": "inkling2-loop-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "recurrence": "sequential-recurrence",
+          "router": "topk-router",
+          "sampler": "token-constraints"
+        },
+        "vocabulary": 200058
+      },
+      "measurement": {
+        "peaks": [
+          [
+            256,
+            100663296
+          ],
+          [
+            1024,
+            406847488
+          ]
+        ],
+        "timings": [
+          [
+            256,
+            0,
+            0.12687298200035002
+          ],
+          [
+            1024,
+            0,
+            0.1263055709987384
+          ],
+          [
+            1024,
+            207136,
+            0.3109852480010886
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    },
+    {
+      "choice": 0,
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "device": "NVIDIA GeForce RTX 5090",
+        "mode": "sampled",
+        "tokens": [
+          5,
+          10,
+          15,
+          20
+        ]
+      },
+      "measurement": {
+        "rounds": [
+          [
+            20,
+            11.996480305989584,
+            12.262805938720703
+          ],
+          [
+            10,
+            10.684426625569662,
+            10.877610524495443
+          ],
+          [
+            5,
+            10.315850575764975,
+            10.621685028076172
+          ]
+        ]
+      },
+      "name": "read-ahead:sampled",
+      "plugin": "rounds"
+    },
+    {
+      "choice": {
+        "a": 0.0,
+        "b": 7.187e-10,
+        "c": 0.1241,
+        "chunk": 1024,
+        "m": 397300.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 3
+      },
+      "key": {
+        "chosen": true,
+        "chunk": 1024,
+        "context": 49152,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 2304,
+        "kinds": [
+          "full_attention",
+          "sliding_attention"
+        ],
+        "kv": "fp8:row",
+        "layers": 48,
+        "options": {
+          "grouped-experts": {
+            "prompt_arithmetic": "same"
+          },
+          "inkling2-loop-model": {
+            "context": 200000,
+            "mtp": true,
+            "width": 4
+          },
+          "quantized-projections": {
+            "head": "nvfp4",
+            "trunk_keep": "router,shared_gate,index_qk,o"
+          },
+          "sequential-recurrence": {
+            "elastic": true
+          },
+          "topk-router": {
+            "renormalize": true,
+            "scaling": 8.0,
+            "score_before_selection": true,
+            "scoring": "sigmoid"
+          }
+        },
+        "plugins": {
+          "attention": "softmax-attention",
+          "drafter": "greedy-head-drafter",
+          "embeddings": "lookup-table-rows",
+          "expert_source": "expert-tensors",
+          "experts": "grouped-experts",
+          "kv_cache": "attention-state",
+          "model": "inkling2-loop-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "recurrence": "sequential-recurrence",
+          "router": "topk-router",
+          "sampler": "token-constraints"
+        },
+        "vocabulary": 200058
+      },
+      "measurement": {
+        "peaks": [
+          [
+            256,
+            100663296
+          ],
+          [
+            1024,
+            406847488
+          ]
+        ],
+        "timings": [
+          [
+            256,
+            0,
+            0.12419244300144783
+          ],
+          [
+            1024,
+            0,
+            0.1241053119993012
+          ],
+          [
+            1024,
+            56288,
+            0.1655299149988423
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    }
+  ],
+  "engine": "caf04f9264d0706101ffd083b2dc1a556cbae839465eaaddbca59fbc8753a1a7",
+  "version": 1
+}
