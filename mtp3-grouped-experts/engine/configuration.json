@@ -1,0 +1,74 @@
+{
+  "exactness": {
+    "decode": "repeatable",
+    "prompt": "repeatable"
+  },
+  "kernel_tuning": "tuning",
+  "plugins": {
+    "options": {
+      "device-placement": {
+        "off_device": "tables."
+      },
+      "lookup-table-rows": {
+        "place": "host"
+      },
+      "partitioned-attention": {
+        "sparse_partitions": 16
+      },
+      "qwen4-exp-model": {
+        "mtp": true,
+        "width": 3
+      },
+      "topk-router": {
+        "renormalize": true,
+        "scaling": 1.0,
+        "score_before_selection": true,
+        "scoring": "softmax"
+      }
+    },
+    "use": {
+      "attention": "partitioned-attention",
+      "drafter": "greedy-head-drafter",
+      "embeddings": "lookup-table-rows",
+      "expert_source": "expert-tensors",
+      "experts": "grouped-experts",
+      "kv_cache": "attention-state",
+      "model": "qwen4-exp-model",
+      "norms": "fused-norms",
+      "placement": "device-placement",
+      "projections": "quantized-projections",
+      "recurrence": "sequential-recurrence",
+      "router": "topk-router",
+      "sampler": "token-constraints"
+    }
+  },
+  "prompt_activations": {
+    "fp8": "stored",
+    "nvfp4": "fp16_acc"
+  },
+  "provenance": {
+    "vram_headroom_bytes": "default"
+  },
+  "quality_mode": "speed",
+  "recon": {
+    "chat_template": {
+      "name": "default",
+      "sha256": "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0"
+    },
+    "sampling": {
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_k": 20,
+      "top_p": 0.95
+    },
+    "stop_strings": [],
+    "stop_token_ids": [
+      248046,
+      248044
+    ],
+    "template_variables": {
+      "enable_thinking": false
+    }
+  },
+  "vram_headroom_bytes": 268435456
+}
