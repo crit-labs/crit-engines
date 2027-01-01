@@ -1,0 +1,64 @@
+{
+  "exactness": {
+    "decode": "repeatable",
+    "prompt": "repeatable"
+  },
+  "kernel_tuning": "tuning",
+  "plugins": {
+    "base": {
+      "drafter": null,
+      "verifier": null
+    },
+    "options": {
+      "muse-glimmer-model": {
+        "draft_folder": "/llm/models/crit/meta-models-Muse-Glimmer-1.5-30B-NVFP4-assistant",
+        "kv": "int8",
+        "width": 15
+      },
+      "quantized-projections": {
+        "prompt": "nvfp4"
+      },
+      "softmax-attention": {
+        "int8_qk": true
+      }
+    },
+    "use": {
+      "attention": "softmax-attention",
+      "drafter": "hidden-state-drafters",
+      "embeddings": "memory-table-rows",
+      "kv_cache": "attention-state",
+      "model": "muse-glimmer-model",
+      "norms": "fused-norms",
+      "placement": "device-placement",
+      "projections": "quantized-projections",
+      "sampler": "token-constraints",
+      "verifier": "chain-verifier"
+    }
+  },
+  "prompt_activations": {
+    "nvfp4": "stored"
+  },
+  "provenance": {
+    "vram_headroom_bytes": "user"
+  },
+  "quality_mode": "speed",
+  "recon": {
+    "chat_template": {
+      "name": "default",
+      "sha256": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3"
+    },
+    "sampling": {
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_k": 64,
+      "top_p": 0.95
+    },
+    "stop_strings": [],
+    "stop_token_ids": [
+      200001,
+      200008
+    ],
+    "template_variables": {}
+  },
+  "vram_headroom_bytes": 268435456
+}

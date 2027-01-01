@@ -1,0 +1,116 @@
+{
+ "schema": "crit-kernel-tuning-v1",
+ "kernel": "fused-norms",
+ "structures": {
+  "rows": {
+   "configs": [
+    {
+     "ELEMENTS": 4096,
+     "SPAN": 512
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "D": 6656
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 0
+    }
+   ]
+  },
+  "rope": {
+   "configs": [
+    {
+     "ELEMENTS": 4096,
+     "SPAN": 512
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "D": 128
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 0
+    }
+   ]
+  },
+  "act-mul": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 4096,
+     "WARPS": 8
+    },
+    {
+     "BLOCK": 1024,
+     "WARPS": 2
+    },
+    {
+     "BLOCK": 2048,
+     "WARPS": 16
+    },
+    {
+     "BLOCK": 1024,
+     "WARPS": 1
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "N": 19968
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "N": 19968
+     },
+     "rows": [
+      2,
+      8
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "N": 19968
+     },
+     "rows": [
+      9,
+      512
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "N": 19968
+     },
+     "rows": [
+      513,
+      1048576
+     ],
+     "config": 4
+    }
+   ]
+  }
+ },
+ "source": "e9f86afa27c08b75d0acba8ad991d05bedef010b2454cc23ffff8d696c74eb57",
+ "device": "NVIDIA GeForce RTX 5090",
+ "capability": "12.0",
+ "date": "2026-12-31"
+}
