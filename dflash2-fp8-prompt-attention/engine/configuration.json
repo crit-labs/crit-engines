@@ -1,0 +1,80 @@
+{
+  "exactness": {
+    "decode": "repeatable",
+    "prompt": "repeatable"
+  },
+  "kernel_tuning": "tuning",
+  "plugins": {
+    "options": {
+      "device-placement": {
+        "off_device": "tables."
+      },
+      "memory-table-rows": {
+        "host": true
+      },
+      "quantized-projections": {
+        "fp8_nvfp4": "gate_up,down,linear_out,head",
+        "prompt": "nvfp4"
+      },
+      "qwen3-5-model": {
+        "concurrency": 4,
+        "draft_folder": "/llm/sessions/2026-12-28-rebuild-qwen3-8-27b-engine/models/incoai-Qwen3.8-27B-DFlash2",
+        "draft_head": "shared",
+        "draft_vocab": 0,
+        "kv_margin": 2048,
+        "mtp": true,
+        "prefill_chunk": 1024,
+        "width": 7
+      },
+      "softmax-attention": {
+        "prompt_precision": "fp8-fp8"
+      }
+    },
+    "use": {
+      "attention": "softmax-attention",
+      "drafter": "greedy-head-drafter",
+      "embeddings": "memory-table-rows",
+      "kv_cache": "attention-state",
+      "model": "qwen3-5-model",
+      "norms": "fused-norms",
+      "placement": "device-placement",
+      "projections": "quantized-projections",
+      "recurrence": "sequential-recurrence",
+      "sampler": "token-constraints",
+      "verifier": "chain-verifier"
+    }
+  },
+  "prompt_activations": {
+    "fp8": "stored",
+    "nvfp4": "stored"
+  },
+  "provenance": {
+    "vram_headroom_bytes": "user"
+  },
+  "quality_mode": "speed",
+  "re_encoding": {
+    "encoded": "fp8 per row (trunk auto); nvfp4 (fp8_nvfp4: gate_up, down, linear_out, head)",
+    "stored": "bf16 delta-rule a and b projections; fp8 MLPs of layers 56-63, linear attention outputs, output head"
+  },
+  "recon": {
+    "chat_template": {
+      "name": "default",
+      "sha256": "12827f24b742ea4e80cdc12dbcf9622227056b9f797252a3149263d4f9aaadce"
+    },
+    "sampling": {
+      "do_sample": true,
+      "temperature": 1.0,
+      "top_k": 20,
+      "top_p": 0.95
+    },
+    "stop_strings": [],
+    "stop_token_ids": [
+      248046,
+      248044
+    ],
+    "template_variables": {
+      "enable_thinking": false
+    }
+  },
+  "vram_headroom_bytes": 268435456
+}

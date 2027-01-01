@@ -1,0 +1,75 @@
+{
+  "exactness": {
+    "decode": "repeatable",
+    "prompt": "repeatable"
+  },
+  "kernel_tuning": "tuning",
+  "plugins": {
+    "options": {
+      "grouped-experts": {
+        "prompt_arithmetic": "same"
+      },
+      "inkling2-loop-model": {
+        "context": 200000,
+        "mtp": true,
+        "width": 4
+      },
+      "quantized-projections": {
+        "head": "nvfp4",
+        "trunk_keep": "router,shared_gate,index_qk,o"
+      },
+      "sequential-recurrence": {
+        "elastic": true
+      },
+      "topk-router": {
+        "renormalize": true,
+        "scaling": 8.0,
+        "score_before_selection": true,
+        "scoring": "sigmoid"
+      }
+    },
+    "use": {
+      "attention": "softmax-attention",
+      "drafter": "greedy-head-drafter",
+      "embeddings": "lookup-table-rows",
+      "expert_source": "expert-tensors",
+      "experts": "grouped-experts",
+      "kv_cache": "attention-state",
+      "model": "inkling2-loop-model",
+      "norms": "fused-norms",
+      "placement": "device-placement",
+      "projections": "quantized-projections",
+      "recurrence": "sequential-recurrence",
+      "router": "topk-router",
+      "sampler": "token-constraints"
+    }
+  },
+  "prompt_activations": {
+    "fp8": "stored",
+    "nvfp4": "fp16_acc"
+  },
+  "provenance": {
+    "vram_headroom_bytes": "default"
+  },
+  "quality_mode": "speed",
+  "re_encoding": {
+    "head": "BF16 to NVFP4 (weights only)",
+    "trunk": "BF16 attention projections and gates to FP8 (router and the attention output matrix kept as stored)"
+  },
+  "recon": {
+    "chat_template": {
+      "name": "default",
+      "sha256": "53a9035f3255945704b5857657cfb00c1165090c0641c4f782a0cbf268cc16dc"
+    },
+    "sampling": {
+      "do_sample": true,
+      "temperature": 1.0
+    },
+    "stop_strings": [],
+    "stop_token_ids": [
+      200006
+    ],
+    "template_variables": {}
+  },
+  "vram_headroom_bytes": 268435456
+}

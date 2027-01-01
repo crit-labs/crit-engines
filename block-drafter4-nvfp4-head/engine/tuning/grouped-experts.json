@@ -1,0 +1,495 @@
+{
+ "schema": "crit-kernel-tuning-v1",
+ "kernel": "grouped-experts",
+ "structures": {
+  "decode": {
+   "configs": [
+    {
+     "DEPTH": 0,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 4
+    },
+    {
+     "DEPTH": 0,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    {
+     "DEPTH": 6,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    {
+     "DEPTH": 0,
+     "READ": 2,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    {
+     "DEPTH": 4,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    {
+     "DEPTH": 1,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    {
+     "DEPTH": 4,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 4
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      2,
+      2
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      3,
+      4
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      5,
+      8
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      9,
+      1048576
+     ],
+     "config": 4
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 5
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      2,
+      2
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      3,
+      4
+     ],
+     "config": 6
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      5,
+      1048576
+     ],
+     "config": 2
+    }
+   ]
+  },
+  "prompt": {
+   "configs": [
+    {
+     "CHUNK": 256,
+     "DEPTH": 0,
+     "TILES": 2,
+     "WARPS": 4
+    },
+    {
+     "CHUNK": 256,
+     "DEPTH": 0,
+     "TILES": 1,
+     "WARPS": 4
+    },
+    {
+     "CHUNK": 256,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    {
+     "CHUNK": 128,
+     "DEPTH": 4,
+     "TILES": 2,
+     "WARPS": 8
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      256
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      256
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 2
+    }
+   ]
+  },
+  "prompt-wide": {
+   "configs": [
+    {
+     "CHUNK": 128,
+     "DEPTH": 0,
+     "TILES": 1,
+     "WARPS": 4
+    },
+    {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 4,
+     "WARPS": 8
+    },
+    {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      1024
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1025,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 2
+    }
+   ]
+  },
+  "fp4-prompt": {
+   "configs": [
+    {
+     "CHUNK": 256,
+     "DEPTH": 2,
+     "TILES": 2,
+     "WARPS": 4
+    },
+    {
+     "CHUNK": 256,
+     "DEPTH": 2,
+     "TILES": 1,
+     "WARPS": 8
+    },
+    {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 1,
+     "WARPS": 8
+    },
+    {
+     "CHUNK": 128,
+     "DEPTH": 2,
+     "TILES": 1,
+     "WARPS": 8
+    },
+    {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      256
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      256
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 4
+    }
+   ]
+  },
+  "fp4-tile": {
+   "configs": [
+    {
+     "PRODUCER": 0,
+     "STAGES": 3,
+     "TILES": 0,
+     "WM": 4,
+     "WN": 2
+    },
+    {
+     "PRODUCER": 1,
+     "STAGES": 2,
+     "TILES": 4,
+     "WM": 4,
+     "WN": 2
+    },
+    {
+     "PRODUCER": 0,
+     "STAGES": 2,
+     "TILES": 0,
+     "WM": 4,
+     "WN": 2
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      2048
+     ],
+     "config": 0
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      2049,
+      1048576
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      1,
+      4096
+     ],
+     "config": 0
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2304,
+      "inter": 1152
+     },
+     "rows": [
+      4097,
+      1048576
+     ],
+     "config": 2
+    }
+   ]
+  }
+ },
+ "source": "4c98cea55110e4a40aa8990a777d72074e2720cd3126b62c64e19427c164ed97",
+ "device": "NVIDIA GeForce RTX 5090",
+ "capability": "12.0",
+ "date": "2026-12-31"
+}

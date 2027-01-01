@@ -1,0 +1,826 @@
+{
+ "kernel": "grouped-experts",
+ "structures": {
+  "decode": [
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 1,
+    "tuned_us": 23.84,
+    "config": {
+     "DEPTH": 0,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    "default_us": 23.904,
+    "speedup": 1.003,
+    "tuned_GBs": 16081.6,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 65.856,
+    "library_timed": "graph",
+    "paired_us": 24.544,
+    "vs_library": 2.683
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 2,
+    "tuned_us": 38.176,
+    "config": {
+     "DEPTH": 6,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    "default_us": 38.24,
+    "speedup": 1.002,
+    "tuned_GBs": 10042.6,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 106.816,
+    "library_timed": "graph",
+    "paired_us": 38.912,
+    "vs_library": 2.745
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4,
+    "tuned_us": 68.896,
+    "config": {
+     "DEPTH": 0,
+     "READ": 2,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    "default_us": 71.04,
+    "speedup": 1.031,
+    "tuned_GBs": 5564.7,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 193.728,
+    "library_timed": "graph",
+    "paired_us": 69.632,
+    "vs_library": 2.782
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 8,
+    "tuned_us": 110.592,
+    "config": {
+     "DEPTH": 6,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    "default_us": 116.0,
+    "speedup": 1.049,
+    "tuned_GBs": 3466.7,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 333.856,
+    "library_timed": "graph",
+    "paired_us": 111.776,
+    "vs_library": 2.987
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 32,
+    "tuned_us": 228.544,
+    "config": {
+     "DEPTH": 4,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    "default_us": 234.88,
+    "speedup": 1.028,
+    "tuned_GBs": 1677.5,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 719.168,
+    "library_timed": "graph",
+    "paired_us": 229.408,
+    "vs_library": 3.135
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 1,
+    "tuned_us": 15.616,
+    "config": {
+     "DEPTH": 1,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    "default_us": 15.936,
+    "speedup": 1.02,
+    "tuned_GBs": 12313.2,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 49.184,
+    "library_timed": "graph",
+    "paired_us": 16.384,
+    "vs_library": 3.002
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 2,
+    "tuned_us": 21.632,
+    "config": {
+     "DEPTH": 6,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    "default_us": 21.856,
+    "speedup": 1.01,
+    "tuned_GBs": 8888.8,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 77.888,
+    "library_timed": "graph",
+    "paired_us": 22.496,
+    "vs_library": 3.462
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4,
+    "tuned_us": 38.176,
+    "config": {
+     "DEPTH": 4,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 4
+    },
+    "default_us": 38.24,
+    "speedup": 1.002,
+    "tuned_GBs": 5036.7,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 129.024,
+    "library_timed": "graph",
+    "paired_us": 38.88,
+    "vs_library": 3.319
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 8,
+    "tuned_us": 59.392,
+    "config": {
+     "DEPTH": 6,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    "default_us": 60.768,
+    "speedup": 1.023,
+    "tuned_GBs": 3237.5,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 216.064,
+    "library_timed": "graph",
+    "paired_us": 61.44,
+    "vs_library": 3.517
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 32,
+    "tuned_us": 116.0,
+    "config": {
+     "DEPTH": 6,
+     "READ": 0,
+     "TILES": 1,
+     "WARPS": 2
+    },
+    "default_us": 117.92,
+    "speedup": 1.017,
+    "tuned_GBs": 1657.6,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 458.784,
+    "library_timed": "graph",
+    "paired_us": 116.736,
+    "vs_library": 3.93
+   }
+  ],
+  "prompt": [
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 256,
+    "tuned_us": 574.24,
+    "config": {
+     "CHUNK": 256,
+     "DEPTH": 0,
+     "TILES": 1,
+     "WARPS": 4
+    },
+    "default_us": 639.904,
+    "speedup": 1.114,
+    "tuned_GBs": 667.6,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 1146.912,
+    "library_timed": "graph",
+    "paired_us": 573.536,
+    "vs_library": 2.0
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 1024,
+    "tuned_us": 908.416,
+    "config": {
+     "CHUNK": 256,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 1071.84,
+    "speedup": 1.18,
+    "tuned_GBs": 422.0,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 1445.376,
+    "library_timed": "graph",
+    "paired_us": 952.384,
+    "vs_library": 1.518
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4096,
+    "tuned_us": 2846.528,
+    "config": {
+     "CHUNK": 256,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 3486.08,
+    "speedup": 1.225,
+    "tuned_GBs": 134.7,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 5854.624,
+    "library_timed": "graph",
+    "paired_us": 3017.792,
+    "vs_library": 1.94
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 256,
+    "tuned_us": 226.656,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 4,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 251.296,
+    "speedup": 1.109,
+    "tuned_GBs": 848.3,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 516.16,
+    "library_timed": "graph",
+    "paired_us": 230.784,
+    "vs_library": 2.237
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 1024,
+    "tuned_us": 460.128,
+    "config": {
+     "CHUNK": 256,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 539.648,
+    "speedup": 1.173,
+    "tuned_GBs": 417.9,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 686.432,
+    "library_timed": "graph",
+    "paired_us": 478.432,
+    "vs_library": 1.435
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4096,
+    "tuned_us": 1455.328,
+    "config": {
+     "CHUNK": 256,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 1762.976,
+    "speedup": 1.211,
+    "tuned_GBs": 132.1,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 4274.528,
+    "library_timed": "graph",
+    "paired_us": 1536.064,
+    "vs_library": 2.783
+   }
+  ],
+  "prompt-wide": [
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 1024,
+    "tuned_us": 859.296,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 4,
+     "WARPS": 8
+    },
+    "default_us": 1115.456,
+    "speedup": 1.298,
+    "tuned_GBs": 446.2,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 1456.448,
+    "library_timed": "graph",
+    "paired_us": 880.64,
+    "vs_library": 1.654
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4096,
+    "tuned_us": 2466.848,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 3729.152,
+    "speedup": 1.512,
+    "tuned_GBs": 155.4,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 5864.864,
+    "library_timed": "graph",
+    "paired_us": 2499.616,
+    "vs_library": 2.346
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 1024,
+    "tuned_us": 427.2,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 574.816,
+    "speedup": 1.346,
+    "tuned_GBs": 450.1,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 684.128,
+    "library_timed": "graph",
+    "paired_us": 429.472,
+    "vs_library": 1.593
+   },
+   {
+    "shape": {
+     "format": 3,
+     "a4": 0,
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4096,
+    "tuned_us": 1251.392,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 1910.752,
+    "speedup": 1.527,
+    "tuned_GBs": 153.7,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, the routes' inputs gathered in expert order and (gate/up) the SwiGLU in torch: no library takes every stored format against BF16 inputs one pass at a time",
+    "library_us": 4271.456,
+    "library_timed": "graph",
+    "paired_us": 1267.776,
+    "vs_library": 3.369
+   }
+  ],
+  "fp4-prompt": [
+   {
+    "shape": {
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 256,
+    "tuned_us": 363.552,
+    "config": {
+     "CHUNK": 256,
+     "DEPTH": 2,
+     "TILES": 1,
+     "WARPS": 8
+    },
+    "default_us": 400.032,
+    "speedup": 1.1,
+    "tuned_GBs": 1054.6,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 1159.072,
+    "library_timed": "graph",
+    "paired_us": 364.544,
+    "vs_library": 3.18
+   },
+   {
+    "shape": {
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 1024,
+    "tuned_us": 550.144,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 1,
+     "WARPS": 8
+    },
+    "default_us": 637.632,
+    "speedup": 1.159,
+    "tuned_GBs": 696.9,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 1487.168,
+    "library_timed": "graph",
+    "paired_us": 567.36,
+    "vs_library": 2.621
+   },
+   {
+    "shape": {
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4096,
+    "tuned_us": 1615.264,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 1,
+     "WARPS": 8
+    },
+    "default_us": 1876.96,
+    "speedup": 1.162,
+    "tuned_GBs": 237.4,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 5963.168,
+    "library_timed": "graph",
+    "paired_us": 1682.496,
+    "vs_library": 3.544
+   },
+   {
+    "shape": {
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 256,
+    "tuned_us": 154.496,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 2,
+     "TILES": 1,
+     "WARPS": 8
+    },
+    "default_us": 172.032,
+    "speedup": 1.114,
+    "tuned_GBs": 1244.6,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 516.16,
+    "library_timed": "graph",
+    "paired_us": 155.68,
+    "vs_library": 3.316
+   },
+   {
+    "shape": {
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 1024,
+    "tuned_us": 274.656,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 306.368,
+    "speedup": 1.115,
+    "tuned_GBs": 700.1,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 684.128,
+    "library_timed": "graph",
+    "paired_us": 280.608,
+    "vs_library": 2.438
+   },
+   {
+    "shape": {
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4096,
+    "tuned_us": 809.024,
+    "config": {
+     "CHUNK": 128,
+     "DEPTH": 1,
+     "TILES": 2,
+     "WARPS": 8
+    },
+    "default_us": 898.368,
+    "speedup": 1.11,
+    "tuned_GBs": 237.7,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 4266.336,
+    "library_timed": "graph",
+    "paired_us": 837.696,
+    "vs_library": 5.093
+   }
+  ],
+  "fp4-tile": [
+   {
+    "shape": {
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 2048,
+    "tuned_us": 642.432,
+    "config": {
+     "PRODUCER": 0,
+     "STAGES": 3,
+     "TILES": 0,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 642.432,
+    "speedup": 1.0,
+    "tuned_GBs": 596.8,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 2244.96,
+    "library_timed": "graph",
+    "paired_us": 663.584,
+    "vs_library": 3.383
+   },
+   {
+    "shape": {
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4096,
+    "tuned_us": 1113.472,
+    "config": {
+     "PRODUCER": 1,
+     "STAGES": 2,
+     "TILES": 4,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 1145.824,
+    "speedup": 1.029,
+    "tuned_GBs": 344.3,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 5963.168,
+    "library_timed": "graph",
+    "paired_us": 1114.144,
+    "vs_library": 5.352
+   },
+   {
+    "shape": {
+     "gate_up": 1,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 8192,
+    "tuned_us": 2075.68,
+    "config": {
+     "PRODUCER": 1,
+     "STAGES": 2,
+     "TILES": 4,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 2160.8,
+    "speedup": 1.041,
+    "tuned_GBs": 184.7,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 4698.464,
+    "library_timed": "graph",
+    "paired_us": 2120.736,
+    "vs_library": 2.215
+   },
+   {
+    "shape": {
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 2048,
+    "tuned_us": 312.64,
+    "config": {
+     "PRODUCER": 0,
+     "STAGES": 3,
+     "TILES": 0,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 312.64,
+    "speedup": 1.0,
+    "tuned_GBs": 615.0,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 1431.904,
+    "library_timed": "graph",
+    "paired_us": 319.52,
+    "vs_library": 4.481
+   },
+   {
+    "shape": {
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 4096,
+    "tuned_us": 546.176,
+    "config": {
+     "PRODUCER": 0,
+     "STAGES": 3,
+     "TILES": 0,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 546.176,
+    "speedup": 1.0,
+    "tuned_GBs": 352.1,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 4266.336,
+    "library_timed": "graph",
+    "paired_us": 561.184,
+    "vs_library": 7.602
+   },
+   {
+    "shape": {
+     "gate_up": 0,
+     "hidden": 2304,
+     "inter": 1152
+    },
+    "rows": 8192,
+    "tuned_us": 1026.08,
+    "config": {
+     "PRODUCER": 0,
+     "STAGES": 2,
+     "TILES": 0,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 1029.312,
+    "speedup": 1.003,
+    "tuned_GBs": 187.4,
+    "library": "FlashInfer grouped GEMM (flashinfer.grouped_mm.grouped_mm_bf16, cuDNN MoE backend) on the pass's weights widened to BF16 once, as the BF16 path's benches: no library takes grouped NVFP4 W4A4 one pass at a time",
+    "library_us": 2100.672,
+    "library_timed": "graph",
+    "paired_us": 1028.128,
+    "vs_library": 2.043
+   }
+  ]
+ },
+ "dropped": {
+  "fp4-tile {\"PRODUCER\": 0, \"STAGES\": 4, \"TILES\": 0, \"WM\": 1, \"WN\": 1} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 0, \"WM\": 1, \"WN\": 1} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 0, \"STAGES\": 4, \"TILES\": 4, \"WM\": 1, \"WN\": 1} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 4, \"WM\": 1, \"WN\": 1} @ {\"gate_up\": 1, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 1, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_gate_up: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 4, \"WM\": 1, \"WN\": 1} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 0, \"STAGES\": 4, \"TILES\": 0, \"WM\": 1, \"WN\": 2} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 0, \"WM\": 1, \"WN\": 2} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 0, \"STAGES\": 4, \"TILES\": 4, \"WM\": 1, \"WN\": 4} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 4, \"WM\": 1, \"WN\": 4} @ {\"gate_up\": 1, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 1, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_gate_up: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 4, \"WM\": 1, \"WN\": 4} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 0, \"WM\": 2, \"WN\": 1} @ {\"gate_up\": 1, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 1, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_gate_up: invalid argument",
+  "fp4-tile {\"PRODUCER\": 0, \"STAGES\": 4, \"TILES\": 4, \"WM\": 1, \"WN\": 2} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 4, \"WM\": 1, \"WN\": 2} @ {\"gate_up\": 1, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 1, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_gate_up: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 4, \"WM\": 1, \"WN\": 2} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 0, \"STAGES\": 4, \"TILES\": 0, \"WM\": 1, \"WN\": 4} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 0, \"WM\": 1, \"WN\": 4} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 0, \"STAGES\": 4, \"TILES\": 2, \"WM\": 2, \"WN\": 1} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 2, \"WM\": 2, \"WN\": 1} @ {\"gate_up\": 1, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 1, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_gate_up: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 2, \"WM\": 2, \"WN\": 1} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 0, \"WM\": 2, \"WN\": 2} @ {\"gate_up\": 1, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 1, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_gate_up: invalid argument",
+  "fp4-tile {\"PRODUCER\": 0, \"STAGES\": 4, \"TILES\": 2, \"WM\": 2, \"WN\": 4} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 2, \"WM\": 2, \"WN\": 4} @ {\"gate_up\": 1, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 1, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_gate_up: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 2, \"WM\": 2, \"WN\": 4} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 0, \"STAGES\": 4, \"TILES\": 2, \"WM\": 2, \"WN\": 2} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 2, \"WM\": 2, \"WN\": 2} @ {\"gate_up\": 1, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 1, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_gate_up: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 2, \"WM\": 2, \"WN\": 2} @ {\"gate_up\": 0, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 0, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_down: invalid argument",
+  "fp4-tile {\"PRODUCER\": 1, \"STAGES\": 4, \"TILES\": 0, \"WM\": 2, \"WN\": 4} @ {\"gate_up\": 1, \"hidden\": 2304, \"inter\": 1152}": "{'format': 3, 'a4': 1, 'gate_up': 1, 'hidden': 2304, 'inter': 1152, 'experts': 128, 'top': 8} rows 2048: RuntimeError: fp4_gate_up: invalid argument"
+ }
+}

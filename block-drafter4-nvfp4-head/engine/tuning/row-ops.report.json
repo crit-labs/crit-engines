@@ -1,0 +1,913 @@
+{
+ "kernel": "row-ops",
+ "structures": {
+  "small-product": [
+   {
+    "shape": {
+     "R": 4,
+     "E": 1024
+    },
+    "rows": 1,
+    "tuned_us": 3.2,
+    "config": {
+     "BLOCK": 64,
+     "WARPS": 1
+    },
+    "default_us": 4.096,
+    "speedup": 1.28,
+    "tuned_GBs": 30.8,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 4,
+     "E": 1024
+    },
+    "rows": 8,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 4
+    },
+    "default_us": 4.096,
+    "speedup": 1.0,
+    "tuned_GBs": 192.8,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 4,
+     "E": 1024
+    },
+    "rows": 64,
+    "tuned_us": 5.28,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 1
+    },
+    "default_us": 6.144,
+    "speedup": 1.164,
+    "tuned_GBs": 1196.2,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 4,
+     "E": 1024
+    },
+    "rows": 512,
+    "tuned_us": 19.776,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 4
+    },
+    "default_us": 27.104,
+    "speedup": 1.371,
+    "tuned_GBs": 2555.0,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 4,
+     "E": 1024
+    },
+    "rows": 4096,
+    "tuned_us": 235.552,
+    "config": {
+     "BLOCK": 1024,
+     "WARPS": 16
+    },
+    "default_us": 253.952,
+    "speedup": 1.078,
+    "tuned_GBs": 1716.1,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 16,
+     "E": 1024
+    },
+    "rows": 1,
+    "tuned_us": 3.712,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 16
+    },
+    "default_us": 4.096,
+    "speedup": 1.103,
+    "tuned_GBs": 26.9,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 16,
+     "E": 1024
+    },
+    "rows": 8,
+    "tuned_us": 6.144,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 4
+    },
+    "default_us": 6.144,
+    "speedup": 1.0,
+    "tuned_GBs": 130.0,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 16,
+     "E": 1024
+    },
+    "rows": 64,
+    "tuned_us": 7.328,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 4
+    },
+    "default_us": 10.208,
+    "speedup": 1.393,
+    "tuned_GBs": 872.0,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 16,
+     "E": 1024
+    },
+    "rows": 512,
+    "tuned_us": 26.592,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 4
+    },
+    "default_us": 42.976,
+    "speedup": 1.616,
+    "tuned_GBs": 1922.3,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 16,
+     "E": 1024
+    },
+    "rows": 4096,
+    "tuned_us": 266.4,
+    "config": {
+     "BLOCK": 1024,
+     "WARPS": 8
+    },
+    "default_us": 373.12,
+    "speedup": 1.401,
+    "tuned_GBs": 1535.1,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 24,
+     "E": 128
+    },
+    "rows": 1,
+    "tuned_us": 3.232,
+    "config": {
+     "BLOCK": 64,
+     "WARPS": 2
+    },
+    "default_us": 4.096,
+    "speedup": 1.267,
+    "tuned_GBs": 4.5,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 24,
+     "E": 128
+    },
+    "rows": 8,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 128,
+     "WARPS": 4
+    },
+    "default_us": 4.096,
+    "speedup": 1.0,
+    "tuned_GBs": 28.5,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 24,
+     "E": 128
+    },
+    "rows": 64,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 128,
+     "WARPS": 1
+    },
+    "default_us": 6.144,
+    "speedup": 1.5,
+    "tuned_GBs": 228.0,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 24,
+     "E": 128
+    },
+    "rows": 512,
+    "tuned_us": 9.568,
+    "config": {
+     "BLOCK": 128,
+     "WARPS": 1
+    },
+    "default_us": 14.336,
+    "speedup": 1.498,
+    "tuned_GBs": 780.8,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "R": 24,
+     "E": 128
+    },
+    "rows": 4096,
+    "tuned_us": 49.152,
+    "config": {
+     "BLOCK": 128,
+     "WARPS": 1
+    },
+    "default_us": 107.52,
+    "speedup": 2.187,
+    "tuned_GBs": 1216.0,
+    "library": "torch.matmul of the BF16-rounded rows and the matrix in FP32 (cuBLAS), rounded to BF16",
+    "library_us": null,
+    "library_note": "not installed here"
+   }
+  ],
+  "sink-gate": [
+   {
+    "shape": {
+     "D": 128
+    },
+    "rows": 1,
+    "tuned_us": 3.232,
+    "config": {
+     "WARPS": 8
+    },
+    "default_us": 4.096,
+    "speedup": 1.267,
+    "tuned_GBs": 7.6,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "D": 128
+    },
+    "rows": 8,
+    "tuned_us": 3.232,
+    "config": {
+     "WARPS": 16
+    },
+    "default_us": 4.096,
+    "speedup": 1.267,
+    "tuned_GBs": 60.8,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "D": 128
+    },
+    "rows": 64,
+    "tuned_us": 4.096,
+    "config": {
+     "WARPS": 1
+    },
+    "default_us": 4.096,
+    "speedup": 1.0,
+    "tuned_GBs": 384.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "D": 128
+    },
+    "rows": 512,
+    "tuned_us": 10.24,
+    "config": {
+     "WARPS": 1
+    },
+    "default_us": 10.24,
+    "speedup": 1.0,
+    "tuned_GBs": 1228.8,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "D": 128
+    },
+    "rows": 4096,
+    "tuned_us": 52.16,
+    "config": {
+     "WARPS": 1
+    },
+    "default_us": 61.44,
+    "speedup": 1.178,
+    "tuned_GBs": 1929.9,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   }
+  ],
+  "scaled-add": [
+   {
+    "shape": {},
+    "rows": 1,
+    "tuned_us": 3.232,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 2
+    },
+    "default_us": 4.096,
+    "speedup": 1.267,
+    "tuned_GBs": 4.3,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {},
+    "rows": 8,
+    "tuned_us": 3.2,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 1
+    },
+    "default_us": 4.096,
+    "speedup": 1.28,
+    "tuned_GBs": 34.6,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {},
+    "rows": 64,
+    "tuned_us": 3.232,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 16
+    },
+    "default_us": 3.232,
+    "speedup": 1.0,
+    "tuned_GBs": 273.7,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {},
+    "rows": 512,
+    "tuned_us": 6.144,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 1
+    },
+    "default_us": 9.344,
+    "speedup": 1.521,
+    "tuned_GBs": 1152.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {},
+    "rows": 4096,
+    "tuned_us": 26.592,
+    "config": {
+     "BLOCK": 1024,
+     "WARPS": 16
+    },
+    "default_us": 47.072,
+    "speedup": 1.77,
+    "tuned_GBs": 2129.3,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   }
+  ],
+  "root-gate": [
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 1,
+    "tuned_us": 4.096,
+    "config": {
+     "WARPS": 1
+    },
+    "default_us": 4.096,
+    "speedup": 1.0,
+    "tuned_GBs": 14.6,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback): casts, a product, row_sum's pairwise adds, a signed square root and the norms' sigmoid_mul over the expanded rows",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 8,
+    "tuned_us": 4.096,
+    "config": {
+     "WARPS": 4
+    },
+    "default_us": 4.096,
+    "speedup": 1.0,
+    "tuned_GBs": 117.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback): casts, a product, row_sum's pairwise adds, a signed square root and the norms' sigmoid_mul over the expanded rows",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 64,
+    "tuned_us": 6.144,
+    "config": {
+     "WARPS": 1
+    },
+    "default_us": 6.144,
+    "speedup": 1.0,
+    "tuned_GBs": 624.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback): casts, a product, row_sum's pairwise adds, a signed square root and the norms' sigmoid_mul over the expanded rows",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 512,
+    "tuned_us": 18.4,
+    "config": {
+     "WARPS": 2
+    },
+    "default_us": 20.448,
+    "speedup": 1.111,
+    "tuned_GBs": 1666.9,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback): casts, a product, row_sum's pairwise adds, a signed square root and the norms' sigmoid_mul over the expanded rows",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 4096,
+    "tuned_us": 139.264,
+    "config": {
+     "WARPS": 2
+    },
+    "default_us": 141.312,
+    "speedup": 1.015,
+    "tuned_GBs": 1761.9,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback): casts, a product, row_sum's pairwise adds, a signed square root and the norms' sigmoid_mul over the expanded rows",
+    "library_us": null,
+    "library_note": "not installed here"
+   }
+  ],
+  "gated-join": [
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 1,
+    "tuned_us": 3.424,
+    "config": {
+     "BLOCK": 4096,
+     "WARPS": 16
+    },
+    "default_us": 4.096,
+    "speedup": 1.196,
+    "tuned_GBs": 13.5,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 8,
+    "tuned_us": 3.232,
+    "config": {
+     "BLOCK": 2048,
+     "WARPS": 16
+    },
+    "default_us": 4.096,
+    "speedup": 1.267,
+    "tuned_GBs": 114.1,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 64,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 16
+    },
+    "default_us": 5.184,
+    "speedup": 1.266,
+    "tuned_GBs": 720.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 512,
+    "tuned_us": 15.52,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 8
+    },
+    "default_us": 16.384,
+    "speedup": 1.056,
+    "tuned_GBs": 1520.2,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 4096,
+    "tuned_us": 106.496,
+    "config": {
+     "BLOCK": 4096,
+     "WARPS": 8
+    },
+    "default_us": 108.544,
+    "speedup": 1.019,
+    "tuned_GBs": 1772.3,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   }
+  ],
+  "dynamic-conv": [
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 1,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 8
+    },
+    "default_us": 4.096,
+    "speedup": 1.0,
+    "tuned_GBs": 9.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 8,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 1
+    },
+    "default_us": 4.128,
+    "speedup": 1.008,
+    "tuned_GBs": 72.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 64,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 1024,
+     "WARPS": 1
+    },
+    "default_us": 4.16,
+    "speedup": 1.016,
+    "tuned_GBs": 576.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 512,
+    "tuned_us": 8.16,
+    "config": {
+     "BLOCK": 2048,
+     "WARPS": 4
+    },
+    "default_us": 8.256,
+    "speedup": 1.012,
+    "tuned_GBs": 2313.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "H": 2304
+    },
+    "rows": 4096,
+    "tuned_us": 40.992,
+    "config": {
+     "BLOCK": 4096,
+     "WARPS": 2
+    },
+    "default_us": 43.04,
+    "speedup": 1.05,
+    "tuned_GBs": 3683.5,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   }
+  ],
+  "tap-join": [
+   {
+    "shape": {
+     "C": 1024
+    },
+    "rows": 1,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 1
+    },
+    "default_us": 6.144,
+    "speedup": 1.5,
+    "tuned_GBs": 9.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "C": 1024
+    },
+    "rows": 8,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 1
+    },
+    "default_us": 6.144,
+    "speedup": 1.5,
+    "tuned_GBs": 72.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "C": 1024
+    },
+    "rows": 64,
+    "tuned_us": 4.096,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 1
+    },
+    "default_us": 6.144,
+    "speedup": 1.5,
+    "tuned_GBs": 576.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "C": 1024
+    },
+    "rows": 512,
+    "tuned_us": 10.208,
+    "config": {
+     "BLOCK": 1024,
+     "WARPS": 1
+    },
+    "default_us": 12.256,
+    "speedup": 1.201,
+    "tuned_GBs": 1849.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {
+     "C": 1024
+    },
+    "rows": 4096,
+    "tuned_us": 49.216,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 1
+    },
+    "default_us": 53.216,
+    "speedup": 1.081,
+    "tuned_GBs": 3068.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   }
+  ],
+  "capped-add": [
+   {
+    "shape": {},
+    "rows": 1,
+    "tuned_us": 6.144,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 1
+    },
+    "default_us": 6.144,
+    "speedup": 1.0,
+    "tuned_GBs": 523.5,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {},
+    "rows": 8,
+    "tuned_us": 11.616,
+    "config": {
+     "BLOCK": 1024,
+     "WARPS": 16
+    },
+    "default_us": 12.288,
+    "speedup": 1.058,
+    "tuned_GBs": 2215.1,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {},
+    "rows": 64,
+    "tuned_us": 12.288,
+    "config": {
+     "BLOCK": 256,
+     "WARPS": 2
+    },
+    "default_us": 12.288,
+    "speedup": 1.0,
+    "tuned_GBs": 16752.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {},
+    "rows": 512,
+    "tuned_us": 11.616,
+    "config": {
+     "BLOCK": 1024,
+     "WARPS": 16
+    },
+    "default_us": 12.288,
+    "speedup": 1.058,
+    "tuned_GBs": 141769.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   },
+   {
+    "shape": {},
+    "rows": 4096,
+    "tuned_us": 12.288,
+    "config": {
+     "BLOCK": 512,
+     "WARPS": 4
+    },
+    "default_us": 12.288,
+    "speedup": 1.0,
+    "tuned_GBs": 1072128.0,
+    "library": "torch on the same rows: the model technique's own torch form (its CUDA fallback), a chain of elementwise kernels",
+    "library_us": null,
+    "library_note": "not installed here"
+   }
+  ]
+ },
+ "dropped": {
+  "head-clip {\"WARPS\": 4} @ {\"D\": 128}": "{'D': 128, 'heads': 24} rows 512: 9 values beyond 2e-05 + 2e-05 |reference| + 0.0 max |reference|, worst by 0.00105",
+  "head-clip {\"WARPS\": 1} @ {\"D\": 128}": "{'D': 128, 'heads': 24} rows 512: 10 values beyond 2e-05 + 2e-05 |reference| + 0.0 max |reference|, worst by 0.00105",
+  "head-clip {\"WARPS\": 2} @ {\"D\": 128}": "{'D': 128, 'heads': 24} rows 64: 1 values beyond 2e-05 + 2e-05 |reference| + 0.0 max |reference|, worst by 0.000124",
+  "head-clip {\"WARPS\": 8} @ {\"D\": 128}": "{'D': 128, 'heads': 24} rows 512: 9 values beyond 2e-05 + 2e-05 |reference| + 0.0 max |reference|, worst by 0.00105",
+  "head-clip {\"WARPS\": 16} @ {\"D\": 128}": "{'D': 128, 'heads': 24} rows 512: 9 values beyond 2e-05 + 2e-05 |reference| + 0.0 max |reference|, worst by 0.00105",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 1} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 135168, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 1} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 147456, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 2} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 2} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 4} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 4} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 8} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 8} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 16} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 128, \"WARPS\": 16} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 1} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 135168, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 1} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 147456, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 2} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 2} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 4} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 4} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 8} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 8} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 16} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 256, \"WARPS\": 16} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 1} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 135168, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 1} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 147456, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 2} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 2} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 4} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 4} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 8} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 8} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 16} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 512, \"WARPS\": 16} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 1} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 135168, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 1} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 147456, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 2} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 2} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 4} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 4} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 8} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 8} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 16} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 1024, \"WARPS\": 16} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 1} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 135168, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 1} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 147456, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 2} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 2} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 4} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 4} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 8} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 8} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 16} @ {\"D\": 128, \"G\": 16}": "{'G': 16, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 139264, Hardware limit: 101376. Reducing block sizes or `num_stages` may help.",
+  "span-attention {\"BN\": 128, \"CHUNK\": 2048, \"WARPS\": 16} @ {\"D\": 128, \"G\": 64}": "{'G': 64, 'D': 128, 'kv': 8} rows 1: OutOfResources: out of resource: shared memory, Required: 163840, Hardware limit: 101376. Reducing block sizes or `num_stages` may help."
+ }
+}

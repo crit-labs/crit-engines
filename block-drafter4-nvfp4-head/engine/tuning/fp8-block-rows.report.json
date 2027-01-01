@@ -1,0 +1,1466 @@
+{
+ "kernel": "fp8-block-rows",
+ "structures": {
+  "gemm-native": [
+   {
+    "shape": {
+     "N": 64,
+     "K": 4608
+    },
+    "rows": 128,
+    "tuned_us": 14.336,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 36.864,
+    "speedup": 2.571,
+    "tuned_GBs": 69.8,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 32.768,
+    "library_timed": "graph",
+    "paired_us": 14.336,
+    "vs_library": 2.286
+   },
+   {
+    "shape": {
+     "N": 64,
+     "K": 4608
+    },
+    "rows": 512,
+    "tuned_us": 14.368,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 36.864,
+    "speedup": 2.566,
+    "tuned_GBs": 215.0,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 32.768,
+    "library_timed": "graph",
+    "paired_us": 16.384,
+    "vs_library": 2.0
+   },
+   {
+    "shape": {
+     "N": 64,
+     "K": 4608
+    },
+    "rows": 2048,
+    "tuned_us": 16.352,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 38.208,
+    "speedup": 2.337,
+    "tuned_GBs": 699.9,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 32.736,
+    "library_timed": "graph",
+    "paired_us": 16.352,
+    "vs_library": 2.002
+   },
+   {
+    "shape": {
+     "N": 64,
+     "K": 4608
+    },
+    "rows": 4096,
+    "tuned_us": 24.544,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 42.304,
+    "speedup": 1.724,
+    "tuned_GBs": 920.2,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 34.784,
+    "library_timed": "graph",
+    "paired_us": 24.544,
+    "vs_library": 1.417
+   },
+   {
+    "shape": {
+     "N": 1024,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 9.6,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 21.856,
+    "speedup": 2.277,
+    "tuned_GBs": 342.6,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 20.48,
+    "library_timed": "graph",
+    "paired_us": 10.24,
+    "vs_library": 2.0
+   },
+   {
+    "shape": {
+     "N": 1024,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 11.584,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 22.496,
+    "speedup": 1.942,
+    "tuned_GBs": 505.6,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 20.448,
+    "library_timed": "graph",
+    "paired_us": 12.256,
+    "vs_library": 1.668
+   },
+   {
+    "shape": {
+     "N": 1024,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 24.544,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 128,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 24.544,
+    "speedup": 1.0,
+    "tuned_GBs": 657.2,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 22.496,
+    "library_timed": "graph",
+    "paired_us": 24.544,
+    "vs_library": 0.917
+   },
+   {
+    "shape": {
+     "N": 1024,
+     "K": 2304
+    },
+    "rows": 4096,
+    "tuned_us": 60.8,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 256,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 66.88,
+    "speedup": 1.1,
+    "tuned_GBs": 490.6,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 57.344,
+    "library_timed": "graph",
+    "paired_us": 61.44,
+    "vs_library": 0.933
+   },
+   {
+    "shape": {
+     "N": 1056,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 10.24,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 21.888,
+    "speedup": 2.138,
+    "tuned_GBs": 330.2,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 20.48,
+    "library_timed": "graph",
+    "paired_us": 10.24,
+    "vs_library": 2.0
+   },
+   {
+    "shape": {
+     "N": 1056,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 12.256,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 22.496,
+    "speedup": 1.836,
+    "tuned_GBs": 489.5,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 20.448,
+    "library_timed": "graph",
+    "paired_us": 12.256,
+    "vs_library": 1.668
+   },
+   {
+    "shape": {
+     "N": 1056,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 24.544,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 24.544,
+    "speedup": 1.0,
+    "tuned_GBs": 671.0,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 22.496,
+    "library_timed": "graph",
+    "paired_us": 24.544,
+    "vs_library": 0.917
+   },
+   {
+    "shape": {
+     "N": 1056,
+     "K": 2304
+    },
+    "rows": 4096,
+    "tuned_us": 65.536,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 256,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 66.912,
+    "speedup": 1.021,
+    "tuned_GBs": 464.3,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 61.44,
+    "library_timed": "graph",
+    "paired_us": 65.536,
+    "vs_library": 0.937
+   },
+   {
+    "shape": {
+     "N": 2048,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 11.904,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 21.888,
+    "speedup": 1.839,
+    "tuned_GBs": 524.7,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 20.48,
+    "library_timed": "graph",
+    "paired_us": 12.256,
+    "vs_library": 1.671
+   },
+   {
+    "shape": {
+     "N": 2048,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 15.648,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 64,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 23.84,
+    "speedup": 1.524,
+    "tuned_GBs": 663.8,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 20.448,
+    "library_timed": "graph",
+    "paired_us": 16.352,
+    "vs_library": 1.25
+   },
+   {
+    "shape": {
+     "N": 2048,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 57.344,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 256,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 65.568,
+    "speedup": 1.143,
+    "tuned_GBs": 470.0,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 57.344,
+    "library_timed": "graph",
+    "paired_us": 57.344,
+    "vs_library": 1.0
+   },
+   {
+    "shape": {
+     "N": 2048,
+     "K": 2304
+    },
+    "rows": 4096,
+    "tuned_us": 118.784,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 256,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 129.056,
+    "speedup": 1.086,
+    "tuned_GBs": 412.8,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 108.576,
+    "library_timed": "graph",
+    "paired_us": 118.784,
+    "vs_library": 0.914
+   },
+   {
+    "shape": {
+     "N": 4608,
+     "K": 64
+    },
+    "rows": 128,
+    "tuned_us": 65.536,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 256,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 73.728,
+    "speedup": 1.125,
+    "tuned_GBs": 40.8,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 8.192,
+    "library_timed": "graph",
+    "paired_us": 65.536,
+    "vs_library": 0.125
+   },
+   {
+    "shape": {
+     "N": 4608,
+     "K": 64
+    },
+    "rows": 512,
+    "tuned_us": 251.904,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 256,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 280.576,
+    "speedup": 1.114,
+    "tuned_GBs": 38.8,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 8.192,
+    "library_timed": "graph",
+    "paired_us": 253.984,
+    "vs_library": 0.032
+   },
+   {
+    "shape": {
+     "N": 4608,
+     "K": 64
+    },
+    "rows": 2048,
+    "tuned_us": 995.328,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 256,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 1110.016,
+    "speedup": 1.115,
+    "tuned_GBs": 38.4,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 20.448,
+    "library_timed": "graph",
+    "paired_us": 1001.472,
+    "vs_library": 0.02
+   },
+   {
+    "shape": {
+     "N": 4608,
+     "K": 64
+    },
+    "rows": 4096,
+    "tuned_us": 1978.432,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 256,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 2214.912,
+    "speedup": 1.12,
+    "tuned_GBs": 38.5,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 40.928,
+    "library_timed": "graph",
+    "paired_us": 1989.632,
+    "vs_library": 0.021
+   },
+   {
+    "shape": {
+     "N": 6560,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 19.808,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 64,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 27.968,
+    "speedup": 1.412,
+    "tuned_GBs": 973.2,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 24.544,
+    "library_timed": "graph",
+    "paired_us": 20.448,
+    "vs_library": 1.2
+   },
+   {
+    "shape": {
+     "N": 6560,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 50.528,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 256,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 64.896,
+    "speedup": 1.284,
+    "tuned_GBs": 600.6,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 56.672,
+    "library_timed": "graph",
+    "paired_us": 50.496,
+    "vs_library": 1.122
+   },
+   {
+    "shape": {
+     "N": 6560,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 180.256,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 180.256,
+    "speedup": 1.0,
+    "tuned_GBs": 414.0,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 159.776,
+    "library_timed": "graph",
+    "paired_us": 184.352,
+    "vs_library": 0.867
+   },
+   {
+    "shape": {
+     "N": 6560,
+     "K": 2304
+    },
+    "rows": 4096,
+    "tuned_us": 325.664,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 256,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 325.696,
+    "speedup": 1.0,
+    "tuned_GBs": 410.5,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 297.024,
+    "library_timed": "graph",
+    "paired_us": 329.76,
+    "vs_library": 0.901
+   },
+   {
+    "shape": {
+     "N": 8608,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 21.856,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 64,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 32.736,
+    "speedup": 1.498,
+    "tuned_GBs": 1152.6,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 26.592,
+    "library_timed": "graph",
+    "paired_us": 22.496,
+    "vs_library": 1.182
+   },
+   {
+    "shape": {
+     "N": 8608,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 64.864,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 256,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 68.96,
+    "speedup": 1.063,
+    "tuned_GBs": 607.6,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 61.44,
+    "library_timed": "graph",
+    "paired_us": 65.536,
+    "vs_library": 0.937
+   },
+   {
+    "shape": {
+     "N": 8608,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 238.624,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 238.624,
+    "speedup": 1.0,
+    "tuned_GBs": 403.5,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 208.928,
+    "library_timed": "graph",
+    "paired_us": 241.728,
+    "vs_library": 0.864
+   },
+   {
+    "shape": {
+     "N": 8608,
+     "K": 2304
+    },
+    "rows": 4096,
+    "tuned_us": 421.952,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 421.952,
+    "speedup": 1.0,
+    "tuned_GBs": 407.9,
+    "library": "cuBLASLt's MXFP8 GEMM (torch._scaled_mm, E4M3 with blocked E8M0 scales, FP32 output); the activations' power-of-two group scales converted to E8M0 once outside the timed call, the global 0.5 left out",
+    "library_us": 380.992,
+    "library_timed": "graph",
+    "paired_us": 432.192,
+    "vs_library": 0.882
+   }
+  ],
+  "gemm-native-channel": [
+   {
+    "shape": {
+     "N": 4608,
+     "K": 64
+    },
+    "rows": 128,
+    "tuned_us": 6.144,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 8.192,
+    "speedup": 1.333,
+    "tuned_GBs": 244.4,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 8.192,
+    "library_timed": "graph",
+    "paired_us": 6.144,
+    "vs_library": 1.333
+   },
+   {
+    "shape": {
+     "N": 4608,
+     "K": 64
+    },
+    "rows": 512,
+    "tuned_us": 7.488,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 8.192,
+    "speedup": 1.094,
+    "tuned_GBs": 676.6,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 8.192,
+    "library_timed": "graph",
+    "paired_us": 8.192,
+    "vs_library": 1.0
+   },
+   {
+    "shape": {
+     "N": 4608,
+     "K": 64
+    },
+    "rows": 2048,
+    "tuned_us": 14.336,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 128,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 20.48,
+    "speedup": 1.429,
+    "tuned_GBs": 1348.1,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 16.384,
+    "library_timed": "graph",
+    "paired_us": 14.304,
+    "vs_library": 1.145
+   },
+   {
+    "shape": {
+     "N": 4608,
+     "K": 64
+    },
+    "rows": 8192,
+    "tuned_us": 42.976,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 128,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 63.488,
+    "speedup": 1.477,
+    "tuned_GBs": 1777.0,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 47.072,
+    "library_timed": "graph",
+    "paired_us": 42.976,
+    "vs_library": 1.095
+   },
+   {
+    "shape": {
+     "N": 1024,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 10.24,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 20.48,
+    "speedup": 2.0,
+    "tuned_GBs": 285.3,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 20.48,
+    "library_timed": "graph",
+    "paired_us": 10.24,
+    "vs_library": 2.0
+   },
+   {
+    "shape": {
+     "N": 1024,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 12.256,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 20.48,
+    "speedup": 1.671,
+    "tuned_GBs": 374.8,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 18.432,
+    "library_timed": "graph",
+    "paired_us": 12.256,
+    "vs_library": 1.504
+   },
+   {
+    "shape": {
+     "N": 1024,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 22.496,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 22.496,
+    "speedup": 1.0,
+    "tuned_GBs": 501.6,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 32.736,
+    "library_timed": "graph",
+    "paired_us": 22.496,
+    "vs_library": 1.455
+   },
+   {
+    "shape": {
+     "N": 1024,
+     "K": 2304
+    },
+    "rows": 8192,
+    "tuned_us": 100.352,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 256,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 112.0,
+    "speedup": 1.116,
+    "tuned_GBs": 379.1,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 129.056,
+    "library_timed": "graph",
+    "paired_us": 100.352,
+    "vs_library": 1.286
+   },
+   {
+    "shape": {
+     "N": 1056,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 10.24,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 22.528,
+    "speedup": 2.2,
+    "tuned_GBs": 293.3,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 20.48,
+    "library_timed": "graph",
+    "paired_us": 10.24,
+    "vs_library": 2.0
+   },
+   {
+    "shape": {
+     "N": 1056,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 12.256,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 22.528,
+    "speedup": 1.838,
+    "tuned_GBs": 383.5,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 18.4,
+    "library_timed": "graph",
+    "paired_us": 12.256,
+    "vs_library": 1.501
+   },
+   {
+    "shape": {
+     "N": 1056,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 22.496,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 24.576,
+    "speedup": 1.092,
+    "tuned_GBs": 510.7,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 32.768,
+    "library_timed": "graph",
+    "paired_us": 22.528,
+    "vs_library": 1.455
+   },
+   {
+    "shape": {
+     "N": 1056,
+     "K": 2304
+    },
+    "rows": 8192,
+    "tuned_us": 110.592,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 256,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 120.864,
+    "speedup": 1.093,
+    "tuned_GBs": 349.4,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 129.056,
+    "library_timed": "graph",
+    "paired_us": 112.64,
+    "vs_library": 1.146
+   },
+   {
+    "shape": {
+     "N": 2048,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 12.256,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 22.112,
+    "speedup": 1.804,
+    "tuned_GBs": 452.6,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 20.48,
+    "library_timed": "graph",
+    "paired_us": 12.256,
+    "vs_library": 1.671
+   },
+   {
+    "shape": {
+     "N": 2048,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 16.352,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 128,
+     "TN": 64,
+     "WM": 2,
+     "WN": 2
+    },
+    "default_us": 20.48,
+    "speedup": 1.252,
+    "tuned_GBs": 489.6,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 18.432,
+    "library_timed": "graph",
+    "paired_us": 16.352,
+    "vs_library": 1.127
+   },
+   {
+    "shape": {
+     "N": 2048,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 45.056,
+    "config": {
+     "BK": 64,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 256,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 56.352,
+    "speedup": 1.251,
+    "tuned_GBs": 396.0,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 65.536,
+    "library_timed": "graph",
+    "paired_us": 45.056,
+    "vs_library": 1.455
+   },
+   {
+    "shape": {
+     "N": 2048,
+     "K": 2304
+    },
+    "rows": 8192,
+    "tuned_us": 194.624,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 199.488,
+    "speedup": 1.025,
+    "tuned_GBs": 293.8,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 227.392,
+    "library_timed": "graph",
+    "paired_us": 194.624,
+    "vs_library": 1.168
+   },
+   {
+    "shape": {
+     "N": 6560,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 18.4,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 128,
+     "TN": 64,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 22.528,
+    "speedup": 1.224,
+    "tuned_GBs": 930.2,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 22.496,
+    "library_timed": "graph",
+    "paired_us": 18.4,
+    "vs_library": 1.223
+   },
+   {
+    "shape": {
+     "N": 6560,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 42.976,
+    "config": {
+     "BK": 64,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 3,
+     "TM": 256,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 58.72,
+    "speedup": 1.366,
+    "tuned_GBs": 536.1,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 67.584,
+    "library_timed": "graph",
+    "paired_us": 42.976,
+    "vs_library": 1.573
+   },
+   {
+    "shape": {
+     "N": 6560,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 153.664,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 159.776,
+    "speedup": 1.04,
+    "tuned_GBs": 304.2,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 167.968,
+    "library_timed": "graph",
+    "paired_us": 155.68,
+    "vs_library": 1.079
+   },
+   {
+    "shape": {
+     "N": 6560,
+     "K": 2304
+    },
+    "rows": 8192,
+    "tuned_us": 534.592,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 256,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 552.32,
+    "speedup": 1.033,
+    "tuned_GBs": 264.7,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 624.704,
+    "library_timed": "graph",
+    "paired_us": 534.592,
+    "vs_library": 1.169
+   },
+   {
+    "shape": {
+     "N": 8608,
+     "K": 2304
+    },
+    "rows": 128,
+    "tuned_us": 22.496,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 128,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 26.592,
+    "speedup": 1.182,
+    "tuned_GBs": 994.2,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 24.288,
+    "library_timed": "graph",
+    "paired_us": 22.496,
+    "vs_library": 1.08
+   },
+   {
+    "shape": {
+     "N": 8608,
+     "K": 2304
+    },
+    "rows": 512,
+    "tuned_us": 57.344,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 256,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 61.504,
+    "speedup": 1.073,
+    "tuned_GBs": 520.8,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 69.632,
+    "library_timed": "graph",
+    "paired_us": 57.344,
+    "vs_library": 1.214
+   },
+   {
+    "shape": {
+     "N": 8608,
+     "K": 2304
+    },
+    "rows": 2048,
+    "tuned_us": 206.912,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 128,
+     "TN": 128,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 210.976,
+    "speedup": 1.02,
+    "tuned_GBs": 289.3,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 229.44,
+    "library_timed": "graph",
+    "paired_us": 208.928,
+    "vs_library": 1.098
+   },
+   {
+    "shape": {
+     "N": 8608,
+     "K": 2304
+    },
+    "rows": 8192,
+    "tuned_us": 686.144,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 2,
+     "TM": 256,
+     "TN": 128,
+     "WM": 4,
+     "WN": 2
+    },
+    "default_us": 712.768,
+    "speedup": 1.039,
+    "tuned_GBs": 262.1,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 811.04,
+    "library_timed": "graph",
+    "paired_us": 686.144,
+    "vs_library": 1.182
+   },
+   {
+    "shape": {
+     "N": 64,
+     "K": 4608
+    },
+    "rows": 128,
+    "tuned_us": 13.632,
+    "config": {
+     "BK": 128,
+     "EPI": 1,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 36.864,
+    "speedup": 2.704,
+    "tuned_GBs": 66.2,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 32.768,
+    "library_timed": "graph",
+    "paired_us": 14.336,
+    "vs_library": 2.286
+   },
+   {
+    "shape": {
+     "N": 64,
+     "K": 4608
+    },
+    "rows": 512,
+    "tuned_us": 14.336,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 36.864,
+    "speedup": 2.571,
+    "tuned_GBs": 189.9,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 30.72,
+    "library_timed": "graph",
+    "paired_us": 14.336,
+    "vs_library": 2.143
+   },
+   {
+    "shape": {
+     "N": 64,
+     "K": 4608
+    },
+    "rows": 2048,
+    "tuned_us": 16.352,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 64,
+     "TN": 64,
+     "WM": 1,
+     "WN": 4
+    },
+    "default_us": 36.864,
+    "speedup": 2.254,
+    "tuned_GBs": 611.7,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 32.768,
+    "library_timed": "graph",
+    "paired_us": 16.352,
+    "vs_library": 2.004
+   },
+   {
+    "shape": {
+     "N": 64,
+     "K": 4608
+    },
+    "rows": 8192,
+    "tuned_us": 34.112,
+    "config": {
+     "BK": 128,
+     "EPI": 0,
+     "GROUP": 8,
+     "STAGES": 4,
+     "TM": 128,
+     "TN": 64,
+     "WM": 2,
+     "WN": 4
+    },
+    "default_us": 45.056,
+    "speedup": 1.321,
+    "tuned_GBs": 1147.0,
+    "library": "cuBLASLt's FP8 GEMM with row-wise scales (torch._scaled_mm, E4M3 operands, scale_a [tokens, 1] and scale_b [1, rows] FP32, BF16 output) on the same bytes",
+    "library_us": 40.928,
+    "library_timed": "graph",
+    "paired_us": 34.112,
+    "vs_library": 1.2
+   }
+  ]
+ },
+ "dropped": {}
+}

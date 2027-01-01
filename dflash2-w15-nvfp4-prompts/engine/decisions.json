@@ -1,0 +1,214 @@
+{
+  "decisions": [
+    {
+      "choice": {
+        "a": 5.038e-05,
+        "b": 1.125e-09,
+        "c": 0.05255,
+        "chunk": 2048,
+        "f": 45440000.0,
+        "m": 458800.0,
+        "r": 370000.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "chosen": true,
+        "chunk": 2048,
+        "context": 200000,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 6656,
+        "kinds": [
+          "full_attention",
+          "sliding_attention"
+        ],
+        "kv": "int8",
+        "layers": 52,
+        "options": {
+          "muse-glimmer-model": {
+            "draft_folder": "/llm/models/crit/meta-models-Muse-Glimmer-1.5-30B-NVFP4-assistant",
+            "kv": "int8",
+            "width": 15
+          },
+          "quantized-projections": {
+            "prompt": "nvfp4"
+          },
+          "softmax-attention": {
+            "int8_qk": true
+          }
+        },
+        "plugins": {
+          "attention": "softmax-attention",
+          "drafter": "hidden-state-drafters",
+          "embeddings": "memory-table-rows",
+          "kv_cache": "attention-state",
+          "model": "muse-glimmer-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "sampler": "token-constraints",
+          "verifier": "chain-verifier"
+        },
+        "vocabulary": 202048
+      },
+      "measurement": {
+        "peaks": [
+          [
+            512,
+            234881024
+          ],
+          [
+            2048,
+            803209216
+          ]
+        ],
+        "timings": [
+          [
+            512,
+            0,
+            0.07863536900003965
+          ],
+          [
+            2048,
+            0,
+            0.16043667200028722
+          ],
+          [
+            2048,
+            206112,
+            0.6353533339988644
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    },
+    {
+      "choice": 16,
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "device": "NVIDIA GeForce RTX 5090",
+        "mode": "sampled",
+        "tokens": [
+          16,
+          32,
+          48,
+          64
+        ]
+      },
+      "measurement": {
+        "rounds": [
+          [
+            64,
+            24.63159434000651,
+            24.835594177246094
+          ],
+          [
+            32,
+            22.226282755533855,
+            22.362836201985676
+          ],
+          [
+            16,
+            16.489205678304035,
+            16.16534423828125
+          ]
+        ]
+      },
+      "name": "read-ahead:sampled",
+      "plugin": "rounds"
+    },
+    {
+      "choice": {
+        "a": 5.234e-05,
+        "b": 1.201e-09,
+        "c": 0.05494,
+        "chunk": 2048,
+        "f": 45440000.0,
+        "m": 458800.0,
+        "r": 370000.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 3
+      },
+      "key": {
+        "chosen": true,
+        "chunk": 2048,
+        "context": 49152,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 6656,
+        "kinds": [
+          "full_attention",
+          "sliding_attention"
+        ],
+        "kv": "int8",
+        "layers": 52,
+        "options": {
+          "muse-glimmer-model": {
+            "draft_folder": "/llm/models/crit/meta-models-Muse-Glimmer-1.5-30B-NVFP4-assistant",
+            "kv": "int8",
+            "width": 15
+          },
+          "quantized-projections": {
+            "prompt": "nvfp4"
+          },
+          "softmax-attention": {
+            "int8_qk": true
+          }
+        },
+        "plugins": {
+          "attention": "softmax-attention",
+          "drafter": "hidden-state-drafters",
+          "embeddings": "memory-table-rows",
+          "kv_cache": "attention-state",
+          "model": "muse-glimmer-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "sampler": "token-constraints",
+          "verifier": "chain-verifier"
+        },
+        "vocabulary": 202048
+      },
+      "measurement": {
+        "peaks": [
+          [
+            512,
+            234881024
+          ],
+          [
+            2048,
+            803209216
+          ]
+        ],
+        "timings": [
+          [
+            512,
+            0,
+            0.08204984100120782
+          ],
+          [
+            2048,
+            0,
+            0.16716328899929067
+          ],
+          [
+            2048,
+            55264,
+            0.30304556299961405
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    }
+  ],
+  "engine": "95a9e41c77412e86b521e898977c76d48d807ffbcc5c41846e795a0b86a25a26",
+  "version": 1
+}

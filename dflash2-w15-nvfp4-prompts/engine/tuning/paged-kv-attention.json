@@ -1,0 +1,600 @@
+{
+ "schema": "crit-kernel-tuning-v1",
+ "kernel": "paged-kv-attention",
+ "structures": {
+  "cuda-window": {
+   "configs": [
+    {
+     "BLOCK_N": 0,
+     "CHUNK": 0,
+     "CONVERT": 0,
+     "RAMP": 1,
+     "STAGES": 0,
+     "VWARPS": 0,
+     "WARPS": 0
+    },
+    {
+     "BLOCK_N": 0,
+     "CHUNK": 512,
+     "CONVERT": 0,
+     "RAMP": 1,
+     "STAGES": 0,
+     "VWARPS": 0,
+     "WARPS": 0
+    },
+    {
+     "BLOCK_N": 0,
+     "CHUNK": 512,
+     "CONVERT": 0,
+     "RAMP": 1,
+     "STAGES": 1,
+     "VWARPS": 0,
+     "WARPS": 0
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      1,
+      16
+     ],
+     "config": 1,
+     "length": [
+      0,
+      11585
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      17,
+      64
+     ],
+     "config": 2,
+     "length": [
+      0,
+      11585
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 2,
+     "length": [
+      11586,
+      65536
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      2,
+      16
+     ],
+     "config": 1,
+     "length": [
+      11586,
+      65536
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      17,
+      64
+     ],
+     "config": 2,
+     "length": [
+      11586,
+      65536
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1,
+     "length": [
+      65537,
+      4611686018427387904
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      2,
+      64
+     ],
+     "config": 2,
+     "length": [
+      65537,
+      4611686018427387904
+     ]
+    }
+   ]
+  },
+  "cuda-fused": {
+   "configs": [
+    {
+     "CONVERT": 0,
+     "SERIAL": 0,
+     "STAGES": 0,
+     "VSPLIT": 0,
+     "VWARPS": 0,
+     "WARPS": 0
+    },
+    {
+     "CONVERT": 1,
+     "SERIAL": 0,
+     "STAGES": 1,
+     "VSPLIT": 0,
+     "VWARPS": 1,
+     "WARPS": 0
+    },
+    {
+     "CONVERT": 0,
+     "SERIAL": 0,
+     "STAGES": 1,
+     "VSPLIT": 1,
+     "VWARPS": 1,
+     "WARPS": 2
+    },
+    {
+     "CONVERT": 0,
+     "SERIAL": 100000,
+     "STAGES": 1,
+     "VSPLIT": 1,
+     "VWARPS": 0,
+     "WARPS": 0
+    },
+    {
+     "CONVERT": 1,
+     "SERIAL": 0,
+     "STAGES": 0,
+     "VSPLIT": 0,
+     "VWARPS": 1,
+     "WARPS": 0
+    },
+    {
+     "CONVERT": 0,
+     "SERIAL": 0,
+     "STAGES": 1,
+     "VSPLIT": 1,
+     "VWARPS": 0,
+     "WARPS": 0
+    },
+    {
+     "CONVERT": 0,
+     "SERIAL": 100000,
+     "STAGES": 1,
+     "VSPLIT": 0,
+     "VWARPS": 1,
+     "WARPS": 0
+    },
+    {
+     "CONVERT": 0,
+     "SERIAL": 0,
+     "STAGES": 1,
+     "VSPLIT": 0,
+     "VWARPS": 1,
+     "WARPS": 0
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1,
+     "length": [
+      0,
+      11585
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      2,
+      16
+     ],
+     "config": 2,
+     "length": [
+      0,
+      11585
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      17,
+      64
+     ],
+     "config": 3,
+     "length": [
+      0,
+      11585
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 4,
+     "length": [
+      11586,
+      65536
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      2,
+      16
+     ],
+     "config": 5,
+     "length": [
+      11586,
+      65536
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      17,
+      64
+     ],
+     "config": 6,
+     "length": [
+      11586,
+      65536
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 4,
+     "length": [
+      65537,
+      4611686018427387904
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      2,
+      16
+     ],
+     "config": 7,
+     "length": [
+      65537,
+      4611686018427387904
+     ]
+    },
+    {
+     "key": {
+      "D": 128,
+      "DV": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      17,
+      64
+     ],
+     "config": 3,
+     "length": [
+      65537,
+      4611686018427387904
+     ]
+    }
+   ]
+  },
+  "cuda-prefill": {
+   "configs": [
+    {
+     "BLOCK_N": 0,
+     "SPLITS": 0,
+     "STAGES": 0,
+     "WARPS": 0
+    },
+    {
+     "BLOCK_N": 16,
+     "SPLITS": 0,
+     "STAGES": 3,
+     "WARPS": 2
+    },
+    {
+     "BLOCK_N": 64,
+     "SPLITS": 0,
+     "STAGES": 0,
+     "WARPS": 8
+    },
+    {
+     "BLOCK_N": 0,
+     "SPLITS": 16,
+     "STAGES": 0,
+     "WARPS": 0
+    },
+    {
+     "BLOCK_N": 64,
+     "SPLITS": 0,
+     "STAGES": 3,
+     "WARPS": 8
+    },
+    {
+     "BLOCK_N": 64,
+     "SPLITS": 0,
+     "STAGES": 0,
+     "WARPS": 0
+    },
+    {
+     "BLOCK_N": 0,
+     "SPLITS": 0,
+     "STAGES": 1,
+     "WARPS": 2
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "D": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 0,
+      "INT8": 0
+     },
+     "rows": [
+      1,
+      16
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "D": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 0,
+      "INT8": 0
+     },
+     "rows": [
+      17,
+      256
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "D": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 0,
+      "INT8": 0
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 0
+    },
+    {
+     "key": {
+      "D": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 2,
+      "INT8": 0
+     },
+     "rows": [
+      1,
+      16
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "D": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 2,
+      "INT8": 0
+     },
+     "rows": [
+      17,
+      256
+     ],
+     "config": 4
+    },
+    {
+     "key": {
+      "D": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 2,
+      "INT8": 0
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 5
+    },
+    {
+     "key": {
+      "D": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3,
+      "INT8": 0
+     },
+     "rows": [
+      1,
+      16
+     ],
+     "config": 6
+    },
+    {
+     "key": {
+      "D": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3,
+      "INT8": 0
+     },
+     "rows": [
+      17,
+      256
+     ],
+     "config": 4
+    },
+    {
+     "key": {
+      "D": 128,
+      "HQ": 32,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3,
+      "INT8": 0
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 0
+    }
+   ]
+  }
+ },
+ "source": "86c420eced86450a06f36784204a4dbd01ae290eabeb52550ddfebdc92bc6dae",
+ "device": "NVIDIA GeForce RTX 5090",
+ "capability": "12.0",
+ "date": "2026-12-31"
+}
