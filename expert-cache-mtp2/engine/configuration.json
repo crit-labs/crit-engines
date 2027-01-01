@@ -1,0 +1,76 @@
+{
+  "exactness": {
+    "decode": "repeatable",
+    "prompt": "repeatable"
+  },
+  "plugins": {
+    "options": {
+      "attention-state": {
+        "elastic": true
+      },
+      "expert-offload": {
+        "prompt_arithmetic": "bf16"
+      },
+      "householder-recurrence": {
+        "elastic": true
+      },
+      "lookup-table-rows": {
+        "place": "host"
+      },
+      "nemochonk-model": {
+        "kv": "int8",
+        "mtp": true,
+        "prefill_chunk": 2048,
+        "width": 2,
+        "widths": "1,2"
+      },
+      "quantized-projections": {
+        "decode_formats": "fp8=bf16",
+        "fp8_activations": "bf16",
+        "trunk_keep": "router,shared_gate,index_qk,linear_out,latent_in,latent_out"
+      },
+      "topk-router": {
+        "renormalize": true,
+        "scaling": 3.16,
+        "score_before_selection": true,
+        "scoring": "sigmoid"
+      }
+    },
+    "use": {
+      "attention": "partitioned-attention",
+      "drafter": "greedy-head-drafter",
+      "embeddings": "lookup-table-rows",
+      "expert_source": "expert-tensors",
+      "experts": "expert-offload",
+      "kv_cache": "attention-state",
+      "model": "nemochonk-model",
+      "norms": "fused-norms",
+      "placement": "device-placement",
+      "projections": "quantized-projections",
+      "recurrence": "householder-recurrence",
+      "router": "topk-router",
+      "sampler": "token-constraints"
+    }
+  },
+  "prompt_activations": {
+    "fp8": "bf16",
+    "nvfp4": "bf16"
+  },
+  "provenance": {
+    "vram_headroom_bytes": "user"
+  },
+  "quality_mode": "speed",
+  "recon": {
+    "chat_template": {
+      "name": "default",
+      "sha256": "27d9d8e72b09bd45acbb9ba42b58b5826d1e2e0e9ecfdd7177469d570cb523ec"
+    },
+    "sampling": {},
+    "stop_strings": [],
+    "stop_token_ids": [
+      2
+    ],
+    "template_variables": {}
+  },
+  "vram_headroom_bytes": 268435456
+}
