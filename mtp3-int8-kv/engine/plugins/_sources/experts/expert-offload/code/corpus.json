@@ -1,0 +1,26 @@
+{
+  "kind": "device-expert-cache-corpus",
+  "purpose": "General text unrelated to crit-eval's suite for building residency profiles: English educational web text, web text in six other languages and source code in three languages to tune on; the test splits of those languages, two languages and one programming language it never tunes on, and code far from the tuning rows to check on",
+  "max_chars": 4000,
+  "tuning": [
+    {"name": "web-en", "dataset": "HuggingFaceFW/fineweb-edu", "config": "default", "split": "train", "field": "text", "offset": 0, "rows": 400, "license": "odc-by"},
+    {"name": "web-de", "dataset": "HuggingFaceFW/fineweb-2", "config": "deu_Latn", "split": "train", "field": "text", "offset": 0, "rows": 100, "license": "odc-by"},
+    {"name": "web-fr", "dataset": "HuggingFaceFW/fineweb-2", "config": "fra_Latn", "split": "train", "field": "text", "offset": 0, "rows": 100, "license": "odc-by"},
+    {"name": "web-es", "dataset": "HuggingFaceFW/fineweb-2", "config": "spa_Latn", "split": "train", "field": "text", "offset": 0, "rows": 100, "license": "odc-by"},
+    {"name": "web-zh", "dataset": "HuggingFaceFW/fineweb-2", "config": "cmn_Hani", "split": "train", "field": "text", "offset": 0, "rows": 100, "license": "odc-by"},
+    {"name": "web-ja", "dataset": "HuggingFaceFW/fineweb-2", "config": "jpn_Jpan", "split": "train", "field": "text", "offset": 0, "rows": 100, "license": "odc-by"},
+    {"name": "web-ru", "dataset": "HuggingFaceFW/fineweb-2", "config": "rus_Cyrl", "split": "train", "field": "text", "offset": 0, "rows": 100, "license": "odc-by"},
+    {"name": "code-python", "dataset": "code-search-net/code_search_net", "config": "python", "split": "train", "field": "whole_func_string", "offset": 0, "rows": 100, "license": "per repository, as the dataset names it"},
+    {"name": "code-javascript", "dataset": "code-search-net/code_search_net", "config": "javascript", "split": "train", "field": "whole_func_string", "offset": 0, "rows": 100, "license": "per repository, as the dataset names it"},
+    {"name": "code-go", "dataset": "code-search-net/code_search_net", "config": "go", "split": "train", "field": "whole_func_string", "offset": 0, "rows": 100, "license": "per repository, as the dataset names it"}
+  ],
+  "held_out": [
+    {"name": "web-de-test", "dataset": "HuggingFaceFW/fineweb-2", "config": "deu_Latn", "split": "test", "field": "text", "offset": 0, "rows": 50, "license": "odc-by"},
+    {"name": "web-zh-test", "dataset": "HuggingFaceFW/fineweb-2", "config": "cmn_Hani", "split": "test", "field": "text", "offset": 0, "rows": 50, "license": "odc-by"},
+    {"name": "web-ar", "dataset": "HuggingFaceFW/fineweb-2", "config": "arb_Arab", "split": "test", "field": "text", "offset": 0, "rows": 50, "license": "odc-by"},
+    {"name": "web-hi", "dataset": "HuggingFaceFW/fineweb-2", "config": "hin_Deva", "split": "test", "field": "text", "offset": 0, "rows": 50, "license": "odc-by"},
+    {"name": "web-en-far", "dataset": "HuggingFaceFW/fineweb-edu", "config": "default", "split": "train", "field": "text", "offset": 500000, "rows": 50, "license": "odc-by"},
+    {"name": "code-java", "dataset": "code-search-net/code_search_net", "config": "java", "split": "train", "field": "whole_func_string", "offset": 0, "rows": 50, "license": "per repository, as the dataset names it"},
+    {"name": "code-python-far", "dataset": "code-search-net/code_search_net", "config": "python", "split": "train", "field": "whole_func_string", "offset": 100000, "rows": 50, "license": "per repository, as the dataset names it"}
+  ]
+}

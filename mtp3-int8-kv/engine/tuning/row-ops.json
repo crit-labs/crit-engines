@@ -1,0 +1,460 @@
+{
+ "schema": "crit-kernel-tuning-v1",
+ "kernel": "row-ops",
+ "structures": {
+  "head-clip": {
+   "configs": [
+    {
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "sink-gate": {
+   "configs": [
+    {
+     "WARPS": 4
+    },
+    {
+     "WARPS": 2
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "D": 256
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 1
+    }
+   ]
+  },
+  "scaled-add": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 256,
+     "WARPS": 8
+    },
+    {
+     "BLOCK": 256,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 1024,
+     "WARPS": 16
+    }
+   ],
+   "table": [
+    {
+     "key": {},
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1
+    },
+    {
+     "key": {},
+     "rows": [
+      2,
+      8
+     ],
+     "config": 2
+    },
+    {
+     "key": {},
+     "rows": [
+      9,
+      64
+     ],
+     "config": 1
+    },
+    {
+     "key": {},
+     "rows": [
+      65,
+      512
+     ],
+     "config": 2
+    },
+    {
+     "key": {},
+     "rows": [
+      513,
+      1048576
+     ],
+     "config": 3
+    }
+   ]
+  },
+  "root-gate": {
+   "configs": [
+    {
+     "WARPS": 4
+    },
+    {
+     "WARPS": 2
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      1,
+      8
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      9,
+      64
+     ],
+     "config": 0
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      65,
+      1048576
+     ],
+     "config": 1
+    }
+   ]
+  },
+  "summary-mix": {
+   "configs": [
+    {
+     "CHUNK": 256,
+     "WARPS": 4
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 0
+    }
+   ]
+  },
+  "pair-norm": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 0
+    }
+   ]
+  },
+  "gated-join": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 4096,
+     "WARPS": 16
+    },
+    {
+     "BLOCK": 512,
+     "WARPS": 16
+    },
+    {
+     "BLOCK": 512,
+     "WARPS": 1
+    },
+    {
+     "BLOCK": 2048,
+     "WARPS": 8
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      2,
+      8
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      9,
+      64
+     ],
+     "config": 0
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      65,
+      512
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      513,
+      1048576
+     ],
+     "config": 4
+    }
+   ]
+  },
+  "span-attention": {
+   "configs": [
+    {
+     "BN": 64,
+     "CHUNK": 512,
+     "WARPS": 4
+    }
+   ],
+   "table": []
+  },
+  "dynamic-conv": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 256,
+     "WARPS": 2
+    },
+    {
+     "BLOCK": 2048,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 1024,
+     "WARPS": 2
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      2,
+      8
+     ],
+     "config": 0
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      9,
+      64
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      65,
+      512
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "H": 2048
+     },
+     "rows": [
+      513,
+      1048576
+     ],
+     "config": 2
+    }
+   ]
+  },
+  "tap-join": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 1024,
+     "WARPS": 16
+    },
+    {
+     "BLOCK": 512,
+     "WARPS": 16
+    },
+    {
+     "BLOCK": 256,
+     "WARPS": 4
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "C": 512
+     },
+     "rows": [
+      1,
+      64
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "C": 512
+     },
+     "rows": [
+      65,
+      512
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "C": 512
+     },
+     "rows": [
+      513,
+      1048576
+     ],
+     "config": 3
+    }
+   ]
+  },
+  "capped-add": {
+   "configs": [
+    {
+     "BLOCK": 1024,
+     "WARPS": 4
+    },
+    {
+     "BLOCK": 4096,
+     "WARPS": 16
+    },
+    {
+     "BLOCK": 256,
+     "WARPS": 2
+    },
+    {
+     "BLOCK": 512,
+     "WARPS": 16
+    },
+    {
+     "BLOCK": 1024,
+     "WARPS": 16
+    }
+   ],
+   "table": [
+    {
+     "key": {},
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1
+    },
+    {
+     "key": {},
+     "rows": [
+      2,
+      8
+     ],
+     "config": 2
+    },
+    {
+     "key": {},
+     "rows": [
+      9,
+      64
+     ],
+     "config": 1
+    },
+    {
+     "key": {},
+     "rows": [
+      65,
+      512
+     ],
+     "config": 3
+    },
+    {
+     "key": {},
+     "rows": [
+      513,
+      1048576
+     ],
+     "config": 4
+    }
+   ]
+  }
+ },
+ "source": "6c22f9c565bf66facab57b98e66dced0cf93c72b7f48b5c82c7f58d4dafc77b7",
+ "device": "NVIDIA GeForce RTX 5090",
+ "capability": "12.0",
+ "date": "2027-01-01"
+}

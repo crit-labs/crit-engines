@@ -1,0 +1,259 @@
+{
+ "schema": "crit-kernel-tuning-v1",
+ "kernel": "paged-kv-attention",
+ "structures": {
+  "sparse": {
+   "configs": [
+    {
+     "REGS": 0,
+     "STAGES": 0,
+     "WARPS": 0
+    },
+    {
+     "REGS": 0,
+     "STAGES": 4,
+     "WARPS": 0
+    },
+    {
+     "REGS": 0,
+     "STAGES": 2,
+     "WARPS": 0
+    },
+    {
+     "REGS": 0,
+     "STAGES": 1,
+     "WARPS": 2
+    },
+    {
+     "REGS": 0,
+     "STAGES": 1,
+     "WARPS": 1
+    },
+    {
+     "REGS": 0,
+     "STAGES": 2,
+     "WARPS": 1
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HQ": 16,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 0
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HQ": 16,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 0
+     },
+     "rows": [
+      2,
+      8
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HQ": 16,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 0
+     },
+     "rows": [
+      9,
+      64
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HQ": 16,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 0
+     },
+     "rows": [
+      65,
+      1048576
+     ],
+     "config": 4
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HQ": 16,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 2
+     },
+     "rows": [
+      1,
+      64
+     ],
+     "config": 5
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HQ": 16,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 2
+     },
+     "rows": [
+      65,
+      1048576
+     ],
+     "config": 4
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HQ": 16,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      1,
+      64
+     ],
+     "config": 5
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HQ": 16,
+      "HKV": 2,
+      "PAGE": 16,
+      "KIND": 3
+     },
+     "rows": [
+      65,
+      1048576
+     ],
+     "config": 4
+    }
+   ]
+  },
+  "write": {
+   "configs": [
+    {
+     "WARPS": 0
+    },
+    {
+     "WARPS": 4
+    },
+    {
+     "WARPS": 2
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HKV": 2,
+      "KIND": 0
+     },
+     "rows": [
+      1,
+      256
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HKV": 2,
+      "KIND": 0
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HKV": 2,
+      "KIND": 2
+     },
+     "rows": [
+      1,
+      256
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HKV": 2,
+      "KIND": 2
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HKV": 2,
+      "KIND": 3
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 0
+    },
+    {
+     "key": {
+      "D": 256,
+      "DV": 256,
+      "HKV": 2,
+      "KIND": 3
+     },
+     "rows": [
+      2,
+      1048576
+     ],
+     "config": 1
+    }
+   ]
+  }
+ },
+ "source": "6a9df12d18bb11817b53f276ea1e015426a22a9f3d55a0e89938b99ef019ec8e",
+ "device": "NVIDIA GeForce RTX 5090",
+ "capability": "12.0",
+ "date": "2027-01-01"
+}
