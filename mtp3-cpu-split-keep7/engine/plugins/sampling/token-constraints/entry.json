@@ -1,0 +1,100 @@
+{
+  "id": "token-constraints",
+  "category": "sampling",
+  "summary": "Constrained speculative decoding: Core structured-output matchers inside sampled speculation",
+  "implementation_status": "reference",
+  "implementation_scope": "A stdlib Python host reference of the constrained law, acceptance and residual repair (mask before temperature/top-k/top-p/min-p), and the plugin's device form, which masks each constrained row before Core's sampling rules. Matchers, the schema/regex/EBNF compiler, preparation and tokenizer byte tables are Core's structured-output service.",
+  "agent_guidance": {
+    "use_when": "A request carries a structured-output constraint and the engine verifies sampled drafts",
+    "avoid_when": "Decoding is ordinary one token at a time (mask the row to the matcher's allowed set and sample) or output is unconstrained",
+    "provides": [
+      "Sorted permitted-token masks applied before temperature/top-k/top-p/min-p with the existing token-ID tie rule",
+      "The device form: each constrained row masked before token-sampling's law, in steps and inside captured rounds",
+      "The rule that keeps a matcher and its model state at one frontier through appends, rewinds and branches",
+      "A runnable example of the constrained law, its acceptance and its repair"
+    ],
+    "engine_supplies": [
+      "Model-state branches with fully materialized prefixes and complete rewind",
+      "Core ByteVocabulary from exact decoded pieces, the same language and token IDs for target and draft, EOS in controller stop IDs",
+      "Per-request Core matchers (fresh per request), device masks per verification position and request resource reservations"
+    ],
+    "preserve": [
+      "Mask before probability filters and use each model's actual constrained law for acceptance/residual correction",
+      "Matcher and model describe the same accepted prefix; discarded or failed branches never publish matcher state",
+      "EOS terminates only at a complete accepted output; absorbing terminal next laws do not authorize appending after EOS"
+    ],
+    "adapt": [
+      "Device-side mask generation for draft and verify positions measured against complete-round costs",
+      "Any Core TokenMatcher implementation with exact isolated forks and complete rewind"
+    ]
+  },
+  "symptoms": [
+    "constrained-output",
+    "weak-speculation"
+  ],
+  "sources": [
+    {
+      "title": "Efficient Guided Generation for Large Language Models",
+      "url": "https://arxiv.org/abs/2307.09702",
+      "for": "guiding generation with regular expressions and grammars"
+    },
+    {
+      "title": "XGrammar: Flexible and Efficient Structured Generation Engine for Large Language Models",
+      "url": "https://arxiv.org/abs/2411.15100",
+      "for": "computing grammar masks quickly"
+    },
+    {
+      "title": "llguidance",
+      "url": "https://github.com/guidance-ai/llguidance",
+      "for": "another library that computes such masks"
+    },
+    {
+      "title": "Fast Inference from Transformers via Speculative Decoding",
+      "url": "https://arxiv.org/abs/2211.17192",
+      "for": "the acceptance rule and its residual"
+    }
+  ],
+  "own_work": "putting the mask before the filters of both laws inside a decode round",
+  "path": "inference/techniques/sampling/token-constraints/README.md",
+  "code_path": "inference/techniques/sampling/token-constraints/code",
+  "code_files": [
+    {
+      "path": "inference/techniques/sampling/token-constraints/code/constrained.py",
+      "purpose": "Host reference of the constrained law, speculative acceptance and positive-residual repair under a mask"
+    }
+  ],
+  "requires": {
+    "hardware": "Python 3.11+ standard library for the host reference; PyTorch for the device form",
+    "model": "Compatible decoded vocabulary pieces/EOS and a physically settled isolated raw-logit state for target and draft",
+    "workload": "Structured outputs under probability-correct speculative rounds"
+  },
+  "contract": {
+    "input": "The matcher's sorted allowed ids, finite full logits and sampling parameters; on the device, Core's bitmask words a row",
+    "output": "A full-vocabulary law with zero forbidden mass; on the device, a token drawn from it",
+    "ownership": "The engine owns each request's model state and matcher; branches copy both. Core vocabularies and grammars are shared immutably. TokenMatcher calls are serialized. The device form owns its mask buffers.",
+    "failure": "Reject malformed ids, nonfinite logits and an empty allowed set. A branch whose model step failed is dropped, not retried.",
+    "core_boundary": "Languages, matchers and masked sampling are Core's structured-output service (crit/constraints.h, crit_core.constraints); expose only prepared output from Session.advance and coordinate model/matcher publication through successful Session.commit."
+  },
+  "dependencies": [
+    "Python standard library",
+    "Core crit/constraints.h"
+  ],
+  "symbols": [
+    "constrained_law",
+    "accept_probability",
+    "residual"
+  ],
+  "interactions": [
+    "mtp-decode",
+    "device-speculative-round"
+  ],
+  "techniques": [
+    "token-constraints",
+    "mtp-decode"
+  ],
+  "validation": {
+    "host": "Worked example checks the host constrained law (mask before filters, greedy ties), acceptance and in-language residual repair; Core's Python tests cover the compiler, preparation and byte tables",
+    "native": "No native code; the plugin's tests run the device form",
+    "performance": "No model speed or quality measurement; per-position allowed sets (Core's trie walk or cache hit), matcher-history copies and dense law materialization require workload profiling"
+  }
+}
