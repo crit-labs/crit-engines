@@ -1,0 +1,1032 @@
+{
+ "schema": "crit-kernel-tuning-v1",
+ "kernel": "grouped-experts",
+ "structures": {
+  "decode": {
+   "configs": [
+    {
+     "WARPS": 4,
+     "TILES": 1,
+     "DEPTH": 0,
+     "READ": 0
+    },
+    {
+     "WARPS": 8,
+     "TILES": 1,
+     "DEPTH": 8,
+     "READ": 0
+    },
+    {
+     "WARPS": 2,
+     "TILES": 1,
+     "DEPTH": 2,
+     "READ": 0
+    },
+    {
+     "WARPS": 2,
+     "TILES": 1,
+     "DEPTH": 1,
+     "READ": 0
+    },
+    {
+     "WARPS": 2,
+     "TILES": 1,
+     "DEPTH": 0,
+     "READ": 2
+    },
+    {
+     "WARPS": 2,
+     "TILES": 1,
+     "DEPTH": 0,
+     "READ": 0
+    },
+    {
+     "WARPS": 2,
+     "TILES": 1,
+     "DEPTH": 3,
+     "READ": 0
+    },
+    {
+     "WARPS": 2,
+     "TILES": 2,
+     "DEPTH": 4,
+     "READ": 0
+    },
+    {
+     "WARPS": 2,
+     "TILES": 2,
+     "DEPTH": 0,
+     "READ": 0
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      2,
+      2
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      3,
+      4
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      5,
+      8
+     ],
+     "config": 4
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      9,
+      1048576
+     ],
+     "config": 5
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 6
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      2,
+      2
+     ],
+     "config": 7
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      3,
+      4
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      5,
+      8
+     ],
+     "config": 5
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      9,
+      1048576
+     ],
+     "config": 8
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      2,
+      2
+     ],
+     "config": 5
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      3,
+      1048576
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      2
+     ],
+     "config": 4
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      3,
+      8
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      9,
+      1048576
+     ],
+     "config": 7
+    }
+   ]
+  },
+  "prompt": {
+   "configs": [
+    {
+     "WARPS": 4,
+     "TILES": 2,
+     "DEPTH": 0,
+     "CHUNK": 256
+    },
+    {
+     "WARPS": 4,
+     "TILES": 1,
+     "DEPTH": 0,
+     "CHUNK": 256
+    },
+    {
+     "WARPS": 4,
+     "TILES": 2,
+     "DEPTH": 0,
+     "CHUNK": 64
+    },
+    {
+     "WARPS": 8,
+     "TILES": 2,
+     "DEPTH": 1,
+     "CHUNK": 64
+    },
+    {
+     "WARPS": 4,
+     "TILES": 4,
+     "DEPTH": 0,
+     "CHUNK": 64
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      256
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      257,
+      1024
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1025,
+      1048576
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1024
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1025,
+      1048576
+     ],
+     "config": 4
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      256
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      257,
+      1024
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1025,
+      1048576
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 3
+    }
+   ]
+  },
+  "prompt-wide": {
+   "configs": [
+    {
+     "WARPS": 4,
+     "TILES": 1,
+     "DEPTH": 0,
+     "CHUNK": 128
+    },
+    {
+     "WARPS": 8,
+     "TILES": 1,
+     "DEPTH": 0,
+     "CHUNK": 128
+    },
+    {
+     "WARPS": 8,
+     "TILES": 2,
+     "DEPTH": 1,
+     "CHUNK": 128
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1024
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1025,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 0,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1024
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1025,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "format": 3,
+      "a4": 1,
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 2
+    }
+   ]
+  },
+  "fp4-decode": {
+   "configs": [
+    {
+     "WARPS": 4,
+     "TILES": 1,
+     "DEPTH": 3,
+     "FETCH": 0
+    },
+    {
+     "WARPS": 4,
+     "TILES": 1,
+     "DEPTH": 2,
+     "FETCH": 1
+    },
+    {
+     "WARPS": 2,
+     "TILES": 1,
+     "DEPTH": 1,
+     "FETCH": 0
+    },
+    {
+     "WARPS": 2,
+     "TILES": 2,
+     "DEPTH": 2,
+     "FETCH": 1
+    },
+    {
+     "WARPS": 4,
+     "TILES": 2,
+     "DEPTH": 2,
+     "FETCH": 0
+    },
+    {
+     "WARPS": 2,
+     "TILES": 2,
+     "DEPTH": 1,
+     "FETCH": 1
+    },
+    {
+     "WARPS": 4,
+     "TILES": 1,
+     "DEPTH": 1,
+     "FETCH": 1
+    },
+    {
+     "WARPS": 8,
+     "TILES": 2,
+     "DEPTH": 1,
+     "FETCH": 0
+    },
+    {
+     "WARPS": 2,
+     "TILES": 2,
+     "DEPTH": 3,
+     "FETCH": 1
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      2,
+      2
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      3,
+      4
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      5,
+      8
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      9,
+      1048576
+     ],
+     "config": 4
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1
+     ],
+     "config": 5
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      2,
+      2
+     ],
+     "config": 6
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      3,
+      4
+     ],
+     "config": 7
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      5,
+      8
+     ],
+     "config": 8
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      9,
+      1048576
+     ],
+     "config": 7
+    }
+   ]
+  },
+  "fp4-prompt": {
+   "configs": [
+    {
+     "WARPS": 4,
+     "TILES": 2,
+     "DEPTH": 2,
+     "CHUNK": 256
+    },
+    {
+     "WARPS": 8,
+     "TILES": 1,
+     "DEPTH": 2,
+     "CHUNK": 256
+    },
+    {
+     "WARPS": 8,
+     "TILES": 2,
+     "DEPTH": 1,
+     "CHUNK": 128
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      256
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      257,
+      1048576
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1048576
+     ],
+     "config": 2
+    }
+   ]
+  },
+  "fp4-tile": {
+   "configs": [
+    {
+     "WM": 4,
+     "WN": 2,
+     "TILES": 0,
+     "STAGES": 3,
+     "PRODUCER": 0
+    },
+    {
+     "WM": 4,
+     "WN": 2,
+     "TILES": 4,
+     "STAGES": 2,
+     "PRODUCER": 0
+    },
+    {
+     "WM": 4,
+     "WN": 2,
+     "TILES": 2,
+     "STAGES": 3,
+     "PRODUCER": 2
+    },
+    {
+     "WM": 4,
+     "WN": 4,
+     "TILES": 0,
+     "STAGES": 3,
+     "PRODUCER": 1
+    },
+    {
+     "WM": 4,
+     "WN": 2,
+     "TILES": 4,
+     "STAGES": 2,
+     "PRODUCER": 1
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      2048
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      2049,
+      4096
+     ],
+     "config": 0
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      4097,
+      1048576
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      2048
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      2049,
+      4096
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      4097,
+      1048576
+     ],
+     "config": 4
+    }
+   ]
+  },
+  "fp4-wide": {
+   "configs": [
+    {
+     "WM": 4,
+     "WN": 4,
+     "TILES": 2,
+     "STAGES": 2,
+     "BLOCKS": 1
+    },
+    {
+     "WM": 4,
+     "WN": 2,
+     "TILES": 2,
+     "STAGES": 2,
+     "BLOCKS": 1
+    },
+    {
+     "WM": 1,
+     "WN": 8,
+     "TILES": 4,
+     "STAGES": 3,
+     "BLOCKS": 1
+    },
+    {
+     "WM": 1,
+     "WN": 8,
+     "TILES": 4,
+     "STAGES": 2,
+     "BLOCKS": 1
+    },
+    {
+     "WM": 2,
+     "WN": 4,
+     "TILES": 2,
+     "STAGES": 3,
+     "BLOCKS": 1
+    }
+   ],
+   "table": [
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1024
+     ],
+     "config": 1
+    },
+    {
+     "key": {
+      "gate_up": 1,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1025,
+      1048576
+     ],
+     "config": 0
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1,
+      1024
+     ],
+     "config": 2
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      1025,
+      2048
+     ],
+     "config": 3
+    },
+    {
+     "key": {
+      "gate_up": 0,
+      "hidden": 2048,
+      "inter": 512
+     },
+     "rows": [
+      2049,
+      1048576
+     ],
+     "config": 4
+    }
+   ]
+  }
+ },
+ "shipped": {
+  "fp4-tile": [
+   {
+    "gate_up": 0,
+    "hidden": 2048,
+    "inter": 512
+   },
+   {
+    "gate_up": 1,
+    "hidden": 2048,
+    "inter": 512
+   }
+  ]
+ },
+ "source": "4c98cea55110e4a40aa8990a777d72074e2720cd3126b62c64e19427c164ed97",
+ "device": "NVIDIA GeForce RTX 5090",
+ "capability": "12.0",
+ "date": "2027-01-01"
+}

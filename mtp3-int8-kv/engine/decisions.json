@@ -1,0 +1,224 @@
+{
+  "decisions": [
+    {
+      "choice": {
+        "a": 3.842e-06,
+        "b": 4.103e-11,
+        "c": 0.09611,
+        "chunk": 4096,
+        "f": 30060000.0,
+        "m": 245800.0,
+        "r": 187100.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "chosen": true,
+        "chunk": 4096,
+        "context": 200000,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 2048,
+        "kinds": [
+          "full_attention",
+          "linear_attention"
+        ],
+        "kv": "int8",
+        "layers": 40,
+        "options": {
+          "device-placement": {
+            "off_device": "tables."
+          },
+          "qwen4-exp-model": {
+            "kv": "int8",
+            "mtp": true,
+            "width": 3
+          },
+          "softmax-attention": {
+            "sparse_partitions": 64
+          },
+          "topk-router": {
+            "renormalize": true,
+            "scaling": 1.0,
+            "score_before_selection": true,
+            "scoring": "softmax"
+          }
+        },
+        "plugins": {
+          "attention": "softmax-attention",
+          "drafter": "greedy-head-drafter",
+          "embeddings": "memory-table-rows",
+          "expert_source": "expert-tensors",
+          "experts": "grouped-experts",
+          "kv_cache": "attention-state",
+          "model": "qwen4-exp-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "recurrence": "sequential-recurrence",
+          "router": "topk-router",
+          "sampler": "token-constraints",
+          "verifier": "chain-verifier"
+        },
+        "vocabulary": 248320
+      },
+      "measurement": {
+        "peaks": [
+          [
+            512,
+            125829120
+          ],
+          [
+            2048,
+            413138944
+          ]
+        ],
+        "timings": [
+          [
+            512,
+            0,
+            0.09809089100235724
+          ],
+          [
+            2048,
+            0,
+            0.10415300000022398
+          ],
+          [
+            2048,
+            206112,
+            0.1214727699989453
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    },
+    {
+      "choice": 16,
+      "conditions": {
+        "first_load": false,
+        "load": 2
+      },
+      "key": {
+        "device": "NVIDIA GeForce RTX 5090",
+        "mode": "sampled",
+        "tokens": [
+          4,
+          8,
+          12,
+          16
+        ]
+      },
+      "measurement": {
+        "rounds": [
+          [
+            16,
+            5.742656071980794,
+            5.482165018717448
+          ]
+        ]
+      },
+      "name": "read-ahead:sampled",
+      "plugin": "rounds"
+    },
+    {
+      "choice": {
+        "a": 0.0,
+        "b": 0.0,
+        "c": 0.1128,
+        "chunk": 4096,
+        "f": 30060000.0,
+        "m": 245800.0,
+        "r": 187100.0
+      },
+      "conditions": {
+        "first_load": false,
+        "load": 3
+      },
+      "key": {
+        "chosen": true,
+        "chunk": 4096,
+        "context": 49152,
+        "device": "NVIDIA GeForce RTX 5090",
+        "hidden": 2048,
+        "kinds": [
+          "full_attention",
+          "linear_attention"
+        ],
+        "kv": "int8",
+        "layers": 40,
+        "options": {
+          "device-placement": {
+            "off_device": "tables."
+          },
+          "qwen4-exp-model": {
+            "kv": "int8",
+            "mtp": true,
+            "width": 3
+          },
+          "softmax-attention": {
+            "sparse_partitions": 64
+          },
+          "topk-router": {
+            "renormalize": true,
+            "scaling": 1.0,
+            "score_before_selection": true,
+            "scoring": "softmax"
+          }
+        },
+        "plugins": {
+          "attention": "softmax-attention",
+          "drafter": "greedy-head-drafter",
+          "embeddings": "memory-table-rows",
+          "expert_source": "expert-tensors",
+          "experts": "grouped-experts",
+          "kv_cache": "attention-state",
+          "model": "qwen4-exp-model",
+          "norms": "fused-norms",
+          "placement": "device-placement",
+          "projections": "quantized-projections",
+          "recurrence": "sequential-recurrence",
+          "router": "topk-router",
+          "sampler": "token-constraints",
+          "verifier": "chain-verifier"
+        },
+        "vocabulary": 248320
+      },
+      "measurement": {
+        "peaks": [
+          [
+            512,
+            125829120
+          ],
+          [
+            2048,
+            413138944
+          ]
+        ],
+        "timings": [
+          [
+            512,
+            0,
+            0.11281415300254594
+          ],
+          [
+            2048,
+            0,
+            0.11219152799822041
+          ],
+          [
+            2048,
+            55264,
+            0.10524185599933844
+          ]
+        ]
+      },
+      "name": "spans",
+      "plugin": "model-template"
+    }
+  ],
+  "engine": "ba27fe14bf5eb42dac0bc615549b1929516424ccc149aa51f9ebbbb48b31a6e5",
+  "version": 1
+}
